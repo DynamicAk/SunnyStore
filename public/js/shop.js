@@ -1,0 +1,709 @@
+import {
+  el,
+  button,
+  field,
+  input,
+  select,
+  checked,
+  values,
+  notice,
+  run,
+  money,
+  readLocal,
+  authSession,
+  api,
+  status,
+  orderTime,
+  linkWhatsApp,
+} from './core.js';
+import { matches, quantityForBudget } from './search.js';
+const root = document.querySelector('#app');
+let catalog = readLocal('sunny.catalog', {
+    products: [],
+    categories: [],
+    settings: { name: 'Sunny Store', rounding: 5 },
+  }),
+  cart = readLocal('sunny.cart', []);
+let watching = false;
+let page = 'shop',
+  query = '',
+  category = '',
+  sort = 'default',
+  limit = 20,
+  onlyFavourites = false,
+  account,
+  loading = false,
+  loaded = false;
+const find = (line) => catalog.products.find((p) => p.id === line.product);
+const variant = (line) => find(line)?.variants.find((v) => v.id === line.variant);
+const price = (v) => v.offer ?? v.price;
+const total = (v, n) => Math.round((price(v) * n) / (v.type === 'loose' ? 1000 : 1));
+const subtotal = () =>
+  cart.reduce((sum, line) => sum + (variant(line) ? total(variant(line), line.quantity) : 0), 0);
+const formButton = (label) => el('button', { class: 'primary', type: 'submit' }, label);
+const textArea = (name, value = '') => el('textarea', { name, maxlength: 500 }, value);
+const settings = () => catalog.settings;
+const active = (o) => !['completed', 'cancelled', 'rejected'].includes(o.status);
+function saveCart() {
+  localStorage.setItem('sunny.cart', JSON.stringify(cart));
+  localStorage.removeItem('sunny.orderKey');
+}
+async function customer() {
+  const session = await authSession();
+  await session.customer();
+}
+async function refreshAccount() {
+  await customer();
+  account = await api('dashboard');
+  const session = await authSession();
+  if (!watching && session.watch) {
+    watching = true;
+    void session
+      .watch('customer', () => void syncOrders())
+      .catch(() => {
+        watching = false;
+      });
+  }
+}
+function navigate(view) {
+  page = view;
+  render();
+  window.scrollTo(0, 0);
+}
+async function refreshCatalog() {
+  const fresh = await api('catalog');
+  catalog = fresh;
+  loaded = true;
+  localStorage.setItem('sunny.catalog', JSON.stringify(fresh));
+  const filtered = cart.filter((line) => variant(line));
+  if (filtered.length !== cart.length) {
+    cart = filtered;
+    saveCart();
+    notice('Unavailable items were removed from your cart.');
+  }
+}
+function add(product, v, quantity) {
+  const min = v.type === 'loose' ? v.min : 1;
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity < min ||
+    quantity > (v.type === 'loose' ? 1000000 : 999) ||
+    (v.type === 'loose' && quantity % settings().rounding)
+  )
+    throw Error('Enter a valid quantity or weight.');
+  const existing = cart.find((line) => line.product === product.id && line.variant === v.id);
+  if (existing) {
+    if (existing.quantity + quantity > (v.type === 'loose' ? 1000000 : 999))
+      throw Error('The cart quantity exceeds the limit.');
+    existing.quantity += quantity;
+  } else cart.push({ product: product.id, variant: v.id, quantity });
+  saveCart();
+}
+function variantPicker(product) {
+  const first = product.variants[0];
+  const picker = select(
+    'variant',
+    product.variants.map((v) => [
+      v.id,
+      v.label + ' · ' + money(price(v)) + (v.type === 'loose' ? ' / kg' : ''),
+    ]),
+    first.id,
+  );
+  const controls = el('div', { class: 'stack' });
+  const form = el(
+    'form',
+    {
+      class: 'stack',
+      onsubmit: run(async () => {
+        const v = product.variants.find((v) => v.id === picker.value),
+          count = Number(form.elements.quantity.value);
+        add(product, v, count);
+        notice(product.name + ' added to your cart.');
+        render();
+      }),
+    },
+    field('Option', picker),
+    controls,
+    formButton('Add to cart'),
+  );
+  function show() {
+    const v = product.variants.find((v) => v.id === picker.value),
+      loose = v.type === 'loose',
+      rounding = settings().rounding;
+    const weight = input('quantity', loose ? Math.max(rounding, Math.ceil(v.min / rounding) * rounding) : 1, {
+      type: 'number',
+      required: true,
+      min: loose ? rounding : 1,
+      step: loose ? rounding : 1,
+    });
+    if (!loose) {
+      controls.replaceChildren(field('Quantity', weight));
+      return;
+    }
+    const amount = input('amount', (total(v, Number(weight.value)) / 100).toFixed(2), {
+      type: 'number',
+      min: 0,
+      step: '0.01',
+    });
+    const estimate = el('output', {}, money(total(v, Number(weight.value))));
+    weight.addEventListener('input', () => {
+      amount.value = (total(v, Number(weight.value)) / 100).toFixed(2);
+      estimate.textContent = money(total(v, Number(weight.value)));
+    });
+    amount.addEventListener('input', () => {
+      weight.value = quantityForBudget(Math.round(Number(amount.value) * 100), price(v), rounding);
+      estimate.textContent = money(total(v, Number(weight.value)));
+    });
+    controls.replaceChildren(field('Weight (g)', weight), field('Budget (₹)', amount), estimate);
+  }
+  picker.addEventListener('change', show);
+  show();
+  return form;
+}
+function productCard(product) {
+  const fav = account?.favourites?.includes(product.id);
+  const image = (src, alt) => el('img', { class: 'product-image', src, alt, loading: 'lazy' });
+  return el(
+    'article',
+    { class: 'card' },
+    product.images?.[0]
+      ? image(product.images[0], product.name)
+      : el(
+          'div',
+          { class: 'product-image fallback', 'aria-hidden': 'true' },
+          product.name.slice(0, 1).toUpperCase(),
+        ),
+    el('h2', {}, product.name),
+    variantPicker(product),
+    product.description || product.images?.length > 1
+      ? el(
+          'details',
+          {},
+          el('summary', {}, 'Product details'),
+          el('p', {}, product.description),
+          product.images?.slice(1).map((url) => image(url, product.name)),
+        )
+      : null,
+    button(
+      fav ? 'Remove favourite' : 'Save favourite',
+      run(async () => {
+        await refreshAccount();
+        await api('favourite', { id: product.id, enabled: !account.favourites.includes(product.id) });
+        await refreshAccount();
+        render();
+      }),
+    ),
+  );
+}
+function shop() {
+  const s = settings();
+  const search = input('search', query, {
+    type: 'search',
+    placeholder: 'Search groceries',
+    'aria-label': 'Search groceries',
+  });
+  const results = el('div', { class: 'grid' });
+  const more = button('Load 20 more', () => {
+    limit += 20;
+    show();
+  });
+  const sorter = select(
+    'sort',
+    [
+      ['default', 'Recommended'],
+      ['name', 'Name A–Z'],
+      ['low', 'Price low to high'],
+      ['high', 'Price high to low'],
+    ],
+    sort,
+  );
+  function show() {
+    const products = catalog.products.filter(
+      (p) =>
+        (!category || p.category === category) &&
+        (!onlyFavourites || account?.favourites.includes(p.id)) &&
+        matches(p, query),
+    );
+    const from = (p) => Math.min(...p.variants.map(price));
+    if (sort === 'name') products.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === 'low' || sort === 'high')
+      products.sort((a, b) => (from(a) - from(b)) * (sort === 'low' ? 1 : -1));
+    results.replaceChildren(...products.slice(0, limit).map(productCard));
+    if (!products.length)
+      results.append(
+        el('p', { class: 'muted' }, loading && !loaded ? 'Loading groceries…' : 'No matching groceries.'),
+      );
+    more.hidden = products.length <= limit;
+  }
+  search.addEventListener('input', () => {
+    query = search.value;
+    limit = 20;
+    show();
+  });
+  sorter.addEventListener('change', () => {
+    sort = sorter.value;
+    show();
+  });
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voiceLang = select(
+    'language',
+    [
+      ['en-IN', 'English'],
+      ['hi-IN', 'Hindi'],
+    ],
+    'en-IN',
+  );
+  voiceLang.setAttribute('aria-label', 'Voice search language');
+  show();
+  return [
+    el(
+      'section',
+      { class: 'hero' },
+      s.logo ? el('img', { src: s.logo, alt: '', width: 60, height: 60 }) : null,
+      el('h1', {}, s.name),
+      el('p', {}, s.location || 'Kirari Suleman Nagar, Delhi'),
+      el('p', {}, s.announcement || 'Order groceries for home delivery or shop pickup.'),
+      !account
+        ? button(
+            'Continue as guest',
+            run(async () => {
+              await refreshAccount();
+              notice('Your guest session is ready.');
+              render();
+            }),
+          )
+        : null,
+    ),
+    el(
+      'div',
+      { class: 'search' },
+      search,
+      Speech
+        ? button(
+            'Voice search',
+            run(async () => {
+              const speech = new Speech();
+              speech.lang = voiceLang.value;
+              speech.onresult = (e) => {
+                search.value = e.results[0][0].transcript;
+                search.dispatchEvent(new Event('input'));
+              };
+              speech.onerror = () => notice('Voice search unavailable. Try typing your search.');
+              speech.start();
+            }),
+          )
+        : null,
+    ),
+    el(
+      'div',
+      { class: 'row tools' },
+      field('Sort', sorter),
+      Speech ? field('Voice language', voiceLang) : null,
+      button(
+        onlyFavourites ? 'Show all products' : 'Favourites',
+        run(async () => {
+          if (!account) await refreshAccount();
+          onlyFavourites = !onlyFavourites;
+          render();
+        }),
+      ),
+    ),
+    el(
+      'nav',
+      { class: 'chips', 'aria-label': 'Categories' },
+      [['', 'All groceries'], ...catalog.categories.map((c) => [c.id, c.name])].map(([id, label]) =>
+        button(
+          label,
+          () => {
+            category = id;
+            limit = 20;
+            render();
+          },
+          category === id ? 'primary' : 'secondary',
+        ),
+      ),
+    ),
+    results,
+    more,
+    el(
+      'div',
+      { class: 'sticky row between' },
+      button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary'),
+      button(
+        'My orders' + (account?.orders?.some(active) ? ' · Active' : ''),
+        run(async () => {
+          await refreshAccount();
+          navigate('orders');
+        }),
+      ),
+    ),
+    el(
+      'footer',
+      { class: 'panel' },
+      el('p', {}, 'Shop hours ' + (s.hours || '7 AM – 10 PM')),
+      linkWhatsApp(s.whatsapp, 'Hello Sunny Store'),
+      el(
+        'details',
+        {
+          ontoggle: async (e) => {
+            const target = e.currentTarget;
+            if (target.open && !target.dataset.loaded) {
+              const { faq } = await import('./faq.js');
+              target.append(el('p', {}, faq));
+              target.dataset.loaded = 'true';
+            }
+          },
+        },
+        el('summary', {}, 'Help and FAQ'),
+      ),
+    ),
+  ];
+}
+function cartView() {
+  return [
+    el('h1', {}, 'Your cart'),
+    ...cart.filter(variant).map((line) => {
+      const v = variant(line),
+        p = find(line),
+        loose = v.type === 'loose';
+      const quantity = input('quantity', line.quantity, {
+        type: 'number',
+        min: loose ? Math.ceil(v.min / settings().rounding) * settings().rounding : 1,
+        step: loose ? settings().rounding : 1,
+        max: loose ? 1000000 : 999,
+      });
+      const lineTotal = el('span', {}, money(total(v, line.quantity)));
+      quantity.addEventListener('change', () => {
+        if (!quantity.checkValidity() || !quantity.value) {
+          quantity.value = line.quantity;
+          return;
+        }
+        line.quantity = Number(quantity.value);
+        saveCart();
+        lineTotal.textContent = money(total(v, line.quantity));
+        document.querySelector('#cartTotal').textContent = money(subtotal());
+      });
+      return el(
+        'article',
+        { class: 'panel' },
+        el('h2', {}, p.name + ' · ' + v.label),
+        field(loose ? 'Weight (g)' : 'Quantity', quantity),
+        el(
+          'div',
+          { class: 'row between' },
+          lineTotal,
+          button('Remove', () => {
+            cart = cart.filter((item) => item !== line);
+            saveCart();
+            render();
+          }),
+        ),
+      );
+    }),
+    el('p', {}, 'Subtotal ', el('strong', { id: 'cartTotal' }, money(subtotal()))),
+    cart.length
+      ? button(
+          'Checkout',
+          run(async () => {
+            await refreshCatalog();
+            await refreshAccount();
+            navigate(cart.length ? 'checkout' : 'cart');
+          }),
+          'primary',
+        )
+      : el('p', {}, 'Your cart is empty.'),
+  ];
+}
+function checkout() {
+  const s = settings(),
+    profile = account?.profile || {};
+  const options = [
+    ...(s.delivery ? [['delivery', 'Home delivery']] : []),
+    ...(s.pickup ? [['pickup', 'Shop pickup']] : []),
+  ];
+  if (!s.accepting || !options.length)
+    return [el('h1', {}, 'Checkout'), el('p', {}, 'The shop is temporarily unavailable for new orders.')];
+  const fulfilment = select(
+    'fulfilment',
+    options,
+    options.find((o) => o[0] === 'pickup')?.[0] || options[0][0],
+  );
+  const address = textArea('address', profile.address || ''),
+    addressField = field('Delivery address', address),
+    hint = el('p');
+  function show() {
+    const delivery = fulfilment.value === 'delivery';
+    addressField.hidden = !delivery;
+    address.required = delivery;
+    hint.textContent = delivery
+      ? '₹500 minimum product subtotal. The shop verifies the 10 km radius and confirms any delivery charge with you.'
+      : 'Collect from ' + s.location + '.';
+  }
+  fulfilment.addEventListener('change', show);
+  show();
+  const form = el(
+    'form',
+    {
+      class: 'panel stack',
+      onsubmit: run(async () => {
+        if (!navigator.onLine) throw Error('Reconnect before placing an order.');
+        const data = values(form);
+        let requestId = localStorage.getItem('sunny.orderKey');
+        if (!requestId) {
+          requestId = crypto.randomUUID();
+          localStorage.setItem('sunny.orderKey', requestId);
+        }
+        const result = await api('place', {
+          ...data,
+          consent: form.elements.consent.checked,
+          requestId,
+          lines: cart,
+        });
+        cart = [];
+        saveCart();
+        notice('Order placed. Reference ' + result.id.slice(0, 8) + '.');
+        try {
+          await refreshAccount();
+        } finally {
+          navigate('orders');
+        }
+      }),
+    },
+    field('Fulfilment', fulfilment),
+    hint,
+    field('Name', input('name', profile.name, { required: true, maxlength: 80, autocomplete: 'name' })),
+    field(
+      'Mobile number',
+      input('phone', profile.phone, { type: 'tel', required: true, autocomplete: 'tel' }),
+    ),
+    addressField,
+    field(
+      'Payment at fulfilment',
+      select(
+        'payment',
+        [
+          ['cash', 'Cash'],
+          ['upi', 'Direct UPI'],
+        ],
+        'cash',
+      ),
+    ),
+    s.upi ? el('p', {}, 'Shop UPI ID ' + s.upi) : null,
+    field('Preferred date and time (India, optional)', input('preferred', '', { type: 'datetime-local' })),
+    field('Special instructions (optional)', textArea('instructions')),
+    el(
+      'label',
+      {},
+      checked('consent', false),
+      'I agree that Sunny Store can use my contact and order details to fulfil my order. I can request deletion from My orders.',
+    ),
+    el('strong', {}, 'Products ' + money(subtotal())),
+    formButton('Place order'),
+  );
+  form.elements.consent.required = true;
+  return [el('h1', {}, 'Checkout'), form];
+}
+function receipt(order) {
+  return el(
+    'div',
+    { class: 'receipt' },
+    el('h2', {}, settings().name + ' order receipt'),
+    el('p', {}, order.id + ' · ' + orderTime(order.createdAt)),
+    el('p', {}, order.name + ' · ' + status(order.fulfilment)),
+    el(
+      'ul',
+      {},
+      order.lines.map((line) =>
+        el(
+          'li',
+          {},
+          line.name +
+            ' · ' +
+            line.label +
+            ' × ' +
+            line.quantity +
+            (line.type === 'loose' ? ' g' : '') +
+            ' · ' +
+            money(line.total),
+        ),
+      ),
+    ),
+    el('p', {}, 'Subtotal ' + money(order.subtotal) + ' · Delivery ' + money(order.deliveryFee)),
+    el('strong', {}, 'Total ' + money(order.total)),
+    el('p', {}, 'This receipt is not proof of payment.'),
+  );
+}
+function orders() {
+  return [
+    el('h1', {}, 'My orders'),
+    ...(account?.orders || [])
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((o) => {
+        const controls = [];
+        if (active(o))
+          controls.push(
+            button(
+              o.cancellationRequested
+                ? 'Cancellation requested'
+                : ['pending', 'revision'].includes(o.status)
+                  ? 'Cancel order'
+                  : 'Request cancellation',
+              run(async () => {
+                if (o.cancellationRequested) return;
+                await api('cancel', { id: o.id });
+                await refreshAccount();
+                render();
+              }),
+            ),
+          );
+        if (o.proposal)
+          controls.push(
+            el(
+              'div',
+              { class: 'panel' },
+              el('h3', {}, 'Proposed changes'),
+              el('p', {}, o.proposal.reason),
+              el(
+                'ul',
+                {},
+                o.proposal.lines.map((l) =>
+                  el(
+                    'li',
+                    {},
+                    l.name +
+                      ' ' +
+                      l.label +
+                      ' × ' +
+                      l.quantity +
+                      (l.type === 'loose' ? ' g' : '') +
+                      ' · ' +
+                      money(l.total),
+                  ),
+                ),
+              ),
+              el(
+                'p',
+                {},
+                'Delivery ' + money(o.proposal.deliveryFee) + ' · New total ' + money(o.proposal.total),
+              ),
+              button(
+                'Confirm revision',
+                run(async () => {
+                  await api('confirm', { id: o.id, proposal: o.proposal.id });
+                  await refreshAccount();
+                  render();
+                }),
+                'primary',
+              ),
+            ),
+          );
+        const entry = el(
+          'article',
+          { class: 'panel' },
+          el('p', { class: 'pill' }, status(o.status)),
+          o.reason ? el('p', {}, o.reason) : null,
+          receipt(o),
+          el(
+            'div',
+            { class: 'row tools' },
+            linkWhatsApp(settings().whatsapp, 'Hello Sunny Store, I am contacting you about order ' + o.id),
+            button('Print receipt', () => {
+              entry.classList.add('print-target');
+              document.body.classList.add('printing');
+              window.print();
+              document.body.classList.remove('printing');
+              entry.classList.remove('print-target');
+            }),
+            button(
+              'Buy again',
+              run(async () => {
+                await refreshCatalog();
+                let count = 0;
+                for (const l of o.lines) {
+                  const v = variant(l);
+                  if (v) {
+                    try {
+                      add(find(l), v, l.quantity);
+                      count++;
+                    } catch {
+                      continue;
+                    }
+                  }
+                }
+                notice(
+                  count === o.lines.length
+                    ? 'Order items added to cart.'
+                    : 'Some previous items are unavailable or have changed.',
+                );
+                navigate('cart');
+              }),
+            ),
+            controls,
+          ),
+        );
+        return entry;
+      }),
+    !account?.orders?.length ? el('p', {}, 'You have no orders yet.') : null,
+    el(
+      'p',
+      { class: 'muted' },
+      'Your guest session stores your orders and favourites on this browser. Clearing browser data or switching devices can remove access.',
+    ),
+    button(
+      'Request data deletion',
+      run(async () => {
+        if (window.confirm('Submit a request to delete your customer information?')) {
+          await api('requestDeletion', {});
+          notice('Deletion request submitted.');
+        }
+      }),
+    ),
+  ];
+}
+function render() {
+  const views = { shop, cart: cartView, checkout, orders };
+  root.replaceChildren(
+    page === 'shop'
+      ? nullNode()
+      : el(
+          'nav',
+          { class: 'row tools' },
+          button('Browse groceries', () => navigate('shop')),
+          page === 'checkout' ? button('Back to cart', () => navigate('cart')) : null,
+        ),
+    ...views[page]().filter(Boolean),
+  );
+}
+function nullNode() {
+  return document.createTextNode('');
+}
+loading = true;
+void refreshCatalog()
+  .catch(() => notice('Showing saved groceries. Reconnect for current prices and checkout.'))
+  .finally(() => {
+    loading = false;
+    render();
+  });
+if ('serviceWorker' in navigator)
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+async function syncOrders() {
+  if (!account || !navigator.onLine || document.hidden || !['shop', 'orders'].includes(page)) return;
+  try {
+    const next = await api('dashboard');
+    const changed = JSON.stringify(next.orders) !== JSON.stringify(account.orders);
+    account = next;
+    if (changed && (page === 'orders' || document.activeElement === document.body)) render();
+  } catch {
+    /* The last successfully loaded order history remains visible. */
+  }
+}
+setInterval(syncOrders, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void syncOrders();
+});
+window.addEventListener('online', () => {
+  if (page === 'shop')
+    void refreshCatalog()
+      .then(render)
+      .catch(() => {});
+});

@@ -1,0 +1,277 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f4f7fc;
+  color: #14213c;
+  font:
+    16px/1.55 system-ui,
+    sans-serif;
+}
+header {
+  background: #fff;
+  border-bottom: 1px solid #dce6f5;
+  color: #2c4874;
+}
+.wrap {
+  width: min(100% - 2rem, 1240px);
+  margin-inline: auto;
+}
+.top,
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.top {
+  justify-content: space-between;
+  min-height: 65px;
+}
+.brand {
+  font-weight: 850;
+  font-size: 1.35rem;
+  color: #164eba;
+  text-decoration: none;
+}
+.hero {
+  border-radius: 1.25rem;
+  background: #123f9b;
+  color: white;
+  padding: clamp(1.35rem, 4vw, 3rem);
+  margin: 1rem 0;
+}
+.hero p {
+  margin-bottom: 0;
+}
+.hero h1 {
+  font-size: clamp(1.8rem, 5vw, 3.4rem);
+  line-height: 1.15;
+  margin: 0;
+}
+.panel,
+.card {
+  background: white;
+  border: 1px solid #dce6f5;
+  border-radius: 1rem;
+  padding: 1rem;
+  margin-block: 0.7rem;
+  min-width: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.grid .card {
+  margin: 0;
+}
+.card h2 {
+  font-size: 1.1rem;
+  margin: 0.3rem 0;
+}
+.product-image {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 0.55rem;
+  background: #e9f0ff;
+}
+.fallback {
+  display: grid;
+  place-items: center;
+  color: #345681;
+  font-weight: 800;
+}
+.chips {
+  display: flex;
+  gap: 0.45rem;
+  overflow: auto;
+  padding: 0.6rem 0;
+}
+.chips > * {
+  flex-shrink: 0;
+}
+.search {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+}
+.search input {
+  min-width: 0;
+}
+.sticky {
+  position: sticky;
+  bottom: 0;
+  background: #f4f7fc;
+  padding: 0.7rem 0;
+  z-index: 1;
+}
+.between {
+  justify-content: space-between;
+}
+.stack {
+  display: grid;
+  gap: 0.7rem;
+}
+.compact {
+  margin: 0;
+}
+.muted {
+  color: #405679;
+}
+.pill {
+  background: #e8f0ff;
+  border-radius: 100px;
+  color: #174aab;
+  padding: 0.15rem 0.65rem;
+  font-weight: 650;
+}
+.warning {
+  color: #8e3710;
+}
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+input:not([type='checkbox']),
+select,
+textarea {
+  width: 100%;
+  padding: 0.55rem 0.67rem;
+  border: 1px solid #9fb2cf;
+  border-radius: 0.55rem;
+  background: #fff;
+  color: inherit;
+}
+input[type='checkbox'] {
+  margin-right: 0.5rem;
+}
+input[type='file'] {
+  font-size: 0.85rem;
+}
+textarea {
+  min-height: 5rem;
+}
+label {
+  display: block;
+  font-weight: 600;
+}
+button {
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  padding: 0.48rem 0.75rem;
+  font-weight: 700;
+  min-height: 42px;
+}
+.primary {
+  color: #fff;
+  background: #1757d2;
+}
+.secondary {
+  color: #17499f;
+  background: #edf3ff;
+  border-color: #d5e3fa;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+a {
+  color: #17499f;
+}
+fieldset {
+  border: 1px solid #dce6f5;
+  border-radius: 0.65rem;
+  min-width: 0;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+}
+#notice:empty {
+  display: none;
+}
+#notice {
+  padding: 0.75rem;
+  background: #e7efff;
+  border-radius: 0.55rem;
+}
+.skeleton {
+  height: 16rem;
+  background: linear-gradient(100deg, #dfeafb, #f7faff, #dfeafb);
+  border-radius: 1rem;
+  margin-top: 1rem;
+}
+details > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.two {
+  display: grid;
+  gap: 0.7rem;
+}
+.tools {
+  margin-bottom: 0.75rem;
+}
+canvas {
+  max-width: 100%;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.receipt {
+  margin: 0;
+}
+.section-title {
+  margin: 1.3rem 0 0.55rem;
+}
+.metric {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+.tab {
+  color: #fff;
+  background: #1757d2;
+}
+@media (min-width: 720px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1000px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1250px) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media print {
+  body {
+    background: white;
+  }
+  header,
+  #notice,
+  button,
+  .tools,
+  body.printing main > *:not(#app),
+  body.printing #app > *:not(.print-target),
+  body.printing .print-target > *:not(.receipt) {
+    display: none;
+  }
+  main {
+    width: 100% !important;
+  }
+}
