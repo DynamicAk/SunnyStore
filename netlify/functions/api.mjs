@@ -1,7 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getAppCheck } from 'firebase-admin/app-check';
 import { getDatabase } from 'firebase-admin/database';
 import { catalog, dashboard, roleFor, requireThat } from '../../server/store.js';
 import { transact } from '../../server/firebase-store.js';
@@ -20,14 +19,14 @@ function services() {
         privateKey: env.FIREBASE_PRIVATE_KEY?.replaceAll('\\n', '\n'),
       }),
     });
-  return { db: getDatabase(app).ref('store'), auth: getAuth(app), check: getAppCheck(app) };
+  return { db: getDatabase(app).ref('store'), auth: getAuth(app) };
 }
 export default async (request) => {
   try {
     const action = new URL(request.url).pathname.split('/').filter(Boolean).at(-1);
     if (request.method === 'GET' && action === 'config')
-      return json({ firebase: JSON.parse(env.FIREBASE_WEB_CONFIG), siteKey: env.RECAPTCHA_SITE_KEY });
-    const { db, auth, check } = services();
+      return json({ firebase: JSON.parse(env.FIREBASE_WEB_CONFIG) });
+    const { db, auth } = services();
     if (request.method === 'GET' && action === 'catalog') {
       const parts = ['products', 'categories', 'shopSettings'];
       const values = await Promise.all(parts.map((p) => db.child(p).get()));
@@ -37,15 +36,11 @@ export default async (request) => {
         'public, max-age=20',
       );
     }
-    requireThat(env.RECAPTCHA_SITE_KEY, 'App Check has not been configured', 503);
     let identity;
     try {
-      const attestation = await check.verifyToken(request.headers.get('X-Firebase-AppCheck') || '');
-      requireThat(attestation.appId === JSON.parse(env.FIREBASE_WEB_CONFIG).appId, 'Invalid app');
-      const token = await auth.verifyIdToken(
-        (request.headers.get('Authorization') || '').replace(/^Bearer /, ''),
-        true,
-      );
+      const authorization = request.headers.get('Authorization');
+      requireThat(authorization?.startsWith('Bearer '), 'Sign in again to continue.', 401);
+      const token = await auth.verifyIdToken(authorization.slice(7), true);
       identity = { uid: token.uid, provider: token.firebase.sign_in_provider };
     } catch {
       return json({ error: 'Sign in again to continue.' }, 401);

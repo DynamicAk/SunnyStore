@@ -8,10 +8,10 @@ Deploy and test with synthetic accounts and inventory first. Keep development an
 2. In Authentication, enable Anonymous for customers and Email/Password for staff. Add only the intended Netlify domains under Authorized domains.
 3. Deploy the rules with `npx firebase-tools deploy --only database --config firebase/firebase.json --project YOUR_PROJECT_ID`. Direct client access to business records is denied. Authenticated clients can subscribe to a change marker for their own order feed or staff dashboard. All business data is read through authenticated functions.
 4. Create the first owner as an email/password user under Authentication. Under Realtime Database, write the string `owner` at `/store/userRoles/<owner UID>`. Create each staff user under Authentication. The owner can grant or revoke the two admin slots from the owner dashboard.
-5. Register each web app with Firebase App Check using reCAPTCHA v3 and its matching domains. Place the public site key in `RECAPTCHA_SITE_KEY`. The function verifies App Check for protected calls. Enable App Check enforcement for Realtime Database once the web application receives valid tokens. Verify valid tokens in the test environment and keep test registration confined to that environment.
+5. Leave Firebase App Check enforcement off for Authentication and Realtime Database. Sunny Store uses Firebase ID tokens, server-side roles and Realtime Database rules. It does not send App Check tokens. Monitor unsolicited guest orders and quota usage during the pilot.
 6. Provide a dedicated service account with permission to read Firebase Auth users, verify revoked token state, and administer this project's Realtime Database. Keep the private key and client email in function-scoped secrets. Review access periodically and rotate the key if exposed.
 
-References [Firebase Spark pricing](https://firebase.google.com/pricing), [Firebase setup](https://firebase.google.com/docs/web/setup), [anonymous authentication](https://firebase.google.com/docs/auth/web/anonymous-auth), [App Check for web](https://firebase.google.com/docs/app-check/web/recaptcha-provider), [Realtime Database security](https://firebase.google.com/docs/database/security).
+References [Firebase Spark pricing](https://firebase.google.com/pricing), [Firebase setup](https://firebase.google.com/docs/web/setup), [anonymous authentication](https://firebase.google.com/docs/auth/web/anonymous-auth), [Realtime Database security](https://firebase.google.com/docs/database/security).
 
 ## 2. Cloudinary
 
@@ -26,8 +26,8 @@ Reference [Cloudinary authenticated uploads](https://cloudinary.com/documentatio
 
 1. Connect the private GitHub repository and set `main` as the eventual production branch. Enable a separate branch deploy for `develop` or use a dedicated staging site.
 2. Use Node.js 22. Netlify reads the build, publish directory, and function settings from `netlify.toml`.
-3. Add the environment variables in [.env.example](../.env.example) in the Netlify UI, using the matching Firebase and Cloudinary configuration for each environment. The Firebase web configuration and reCAPTCHA site key are public identifiers. Firebase private keys and Cloudinary API secrets belong only in Netlify's function environment.
-4. Verify the bundle serves the storefront and both dashboards. In staging, verify anonymous checkout, staff login and owner login. Check denied access, App Check, direct UPI instructions, branded images, and the pilot checklist before enabling checkout for real customers.
+3. Add the environment variables in [.env.example](../.env.example) in the Netlify UI, using the matching Firebase and Cloudinary configuration for each environment. The Firebase web configuration contains public identifiers. Firebase private keys and Cloudinary API secrets belong only in Netlify's function environment.
+4. Verify the bundle serves the storefront and both dashboards. In staging, verify anonymous checkout, staff login and owner login. Check that protected endpoints reject unauthenticated calls, then verify direct UPI instructions, branded images, and the pilot checklist before enabling checkout for real customers.
 5. Review GitHub checks, Netlify usage and function logs. Keep production deployment behind a reviewed merge. Use a previous verified Netlify deploy to roll back code. Review Firebase compatibility separately before rolling back data.
 
 References [Netlify environment variables](https://docs.netlify.com/build/environment-variables/overview/), [function usage and billing](https://docs.netlify.com/build/functions/usage-and-billing/), [credit-based plan limits](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/).
