@@ -255,106 +255,107 @@ function shop() {
   );
   voiceLang.setAttribute('aria-label', 'Voice search language');
   show();
-  return [
-    el(
-      'section',
-      { class: 'hero' },
-      s.logo ? el('img', { src: s.logo, alt: '', width: 60, height: 60 }) : null,
-      el('h1', {}, s.name),
-      el('p', {}, s.location || 'Kirari Suleman Nagar, Delhi'),
-      el('p', {}, s.announcement || 'Order groceries for home delivery or shop pickup.'),
-      !account
-        ? button(
-            'Continue as guest',
-            run(async () => {
-              await refreshAccount();
-              notice('Your guest session is ready.');
-              render();
-            }),
-          )
-        : null,
+  const searchBar = el(
+    'div',
+    { class: 'search' },
+    search,
+    Speech
+      ? button(
+          'Voice search',
+          run(async () => {
+            const speech = new Speech();
+            speech.lang = voiceLang.value;
+            speech.onresult = (e) => {
+              search.value = e.results[0][0].transcript;
+              search.dispatchEvent(new Event('input'));
+            };
+            speech.onerror = () => notice('Voice search unavailable. Try typing your search.');
+            speech.start();
+          }),
+        )
+      : null,
+  );
+  const filters = el(
+    'div',
+    { class: 'catalog-filters' },
+    field('Sort', sorter),
+    Speech ? field('Voice language', voiceLang) : null,
+    button(
+      onlyFavourites ? 'Show all products' : 'Favourites',
+      run(async () => {
+        if (!account) await refreshAccount();
+        onlyFavourites = !onlyFavourites;
+        render();
+      }),
     ),
-    el(
-      'div',
-      { class: 'search' },
-      search,
-      Speech
-        ? button(
-            'Voice search',
-            run(async () => {
-              const speech = new Speech();
-              speech.lang = voiceLang.value;
-              speech.onresult = (e) => {
-                search.value = e.results[0][0].transcript;
-                search.dispatchEvent(new Event('input'));
-              };
-              speech.onerror = () => notice('Voice search unavailable. Try typing your search.');
-              speech.start();
-            }),
-          )
-        : null,
-    ),
-    el(
-      'div',
-      { class: 'row tools' },
-      field('Sort', sorter),
-      Speech ? field('Voice language', voiceLang) : null,
+  );
+  const categories = el(
+    'nav',
+    { class: 'section-nav', 'aria-label': 'Categories' },
+    [['', 'All groceries'], ...catalog.categories.map((c) => [c.id, c.name])].map(([id, label]) =>
       button(
-        onlyFavourites ? 'Show all products' : 'Favourites',
-        run(async () => {
-          if (!account) await refreshAccount();
-          onlyFavourites = !onlyFavourites;
+        label,
+        () => {
+          category = id;
+          limit = 20;
           render();
-        }),
+        },
+        category === id ? 'primary' : 'secondary',
       ),
     ),
+  );
+  const shortcuts = el(
+    'nav',
+    { class: 'shop-shortcuts row', 'aria-label': 'Shopping shortcuts' },
+    button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary'),
+    button(
+      'My orders' + (account?.orders?.some(active) ? ' · Active' : ''),
+      run(async () => {
+        await refreshAccount();
+        navigate('orders');
+      }),
+    ),
+  );
+  const shopInfo = el(
+    'footer',
+    { class: 'shop-info' },
+    el('p', {}, s.location || 'Kirari Suleman Nagar, Delhi'),
+    el('p', {}, 'Shop hours ' + (s.hours || '7 AM – 10 PM')),
+    linkWhatsApp(s.whatsapp, 'Hello Sunny Store'),
     el(
-      'nav',
-      { class: 'chips', 'aria-label': 'Categories' },
-      [['', 'All groceries'], ...catalog.categories.map((c) => [c.id, c.name])].map(([id, label]) =>
-        button(
-          label,
-          () => {
-            category = id;
-            limit = 20;
-            render();
-          },
-          category === id ? 'primary' : 'secondary',
-        ),
-      ),
+      'details',
+      {
+        ontoggle: async (e) => {
+          const target = e.currentTarget;
+          if (target.open && !target.dataset.loaded) {
+            const { faq } = await import('./faq.js');
+            target.append(el('p', {}, faq));
+            target.dataset.loaded = 'true';
+          }
+        },
+      },
+      el('summary', {}, 'Help and FAQ'),
     ),
-    results,
-    more,
+  );
+  return [
+    el('div', { class: 'dashboard-heading row between' }, el('h1', {}, 'Groceries'), shortcuts),
+    s.announcement ? el('p', { class: 'store-announcement' }, s.announcement) : null,
     el(
       'div',
-      { class: 'sticky row between' },
-      button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary'),
-      button(
-        'My orders' + (account?.orders?.some(active) ? ' · Active' : ''),
-        run(async () => {
-          await refreshAccount();
-          navigate('orders');
-        }),
-      ),
-    ),
-    el(
-      'footer',
-      { class: 'panel' },
-      el('p', {}, 'Shop hours ' + (s.hours || '7 AM – 10 PM')),
-      linkWhatsApp(s.whatsapp, 'Hello Sunny Store'),
+      { class: 'workspace' },
       el(
-        'details',
-        {
-          ontoggle: async (e) => {
-            const target = e.currentTarget;
-            if (target.open && !target.dataset.loaded) {
-              const { faq } = await import('./faq.js');
-              target.append(el('p', {}, faq));
-              target.dataset.loaded = 'true';
-            }
-          },
-        },
-        el('summary', {}, 'Help and FAQ'),
+        'aside',
+        { class: 'workspace-sidebar shop-sidebar', 'aria-label': 'Browse and filter' },
+        categories,
+        filters,
+      ),
+      el(
+        'section',
+        { class: 'workspace-content catalog-content', 'aria-label': 'Grocery catalogue' },
+        searchBar,
+        results,
+        more,
+        shopInfo,
       ),
     ),
   ];
@@ -507,30 +508,38 @@ function receipt(order) {
   return el(
     'div',
     { class: 'receipt' },
-    el('h2', {}, settings().name + ' order receipt'),
-    el('p', {}, order.id + ' · ' + orderTime(order.createdAt)),
+    el('h2', { class: 'receipt-heading' }, settings().name + ' order receipt'),
+    el(
+      'p',
+      { class: 'order-reference' },
+      el('span', { class: 'full-order-id' }, order.id),
+      el('span', { class: 'short-order-id' }, '#' + order.id.slice(0, 8)),
+      ' · ' + orderTime(order.createdAt),
+    ),
     el('p', {}, order.name + ' · ' + status(order.fulfilment)),
     el(
       'ul',
-      {},
+      { class: 'receipt-lines' },
       order.lines.map((line) =>
         el(
           'li',
           {},
-          line.name +
-            ' · ' +
-            line.label +
-            ' × ' +
-            line.quantity +
-            (line.type === 'loose' ? ' g' : '') +
-            ' · ' +
-            money(line.total),
+          line.name + ' · ' + line.label + ' × ' + line.quantity + (line.type === 'loose' ? ' g' : ''),
+          el('strong', {}, money(line.total)),
         ),
       ),
     ),
-    el('p', {}, 'Subtotal ' + money(order.subtotal) + ' · Delivery ' + money(order.deliveryFee)),
-    el('strong', {}, 'Total ' + money(order.total)),
-    el('p', {}, 'This receipt is not proof of payment.'),
+    el(
+      'dl',
+      { class: 'receipt-totals' },
+      el('dt', {}, 'Subtotal'),
+      el('dd', {}, money(order.subtotal)),
+      el('dt', {}, 'Delivery'),
+      el('dd', {}, money(order.deliveryFee)),
+      el('dt', { class: 'receipt-grand' }, 'Total'),
+      el('dd', { class: 'receipt-grand' }, money(order.total)),
+    ),
+    el('p', { class: 'receipt-note' }, 'This receipt is not proof of payment.'),
   );
 }
 function orders() {
@@ -599,13 +608,13 @@ function orders() {
           );
         const entry = el(
           'article',
-          { class: 'panel' },
-          el('p', { class: 'pill' }, status(o.status)),
+          { class: 'panel order-card customer-order' },
+          el('p', { class: 'pill order-status', 'data-status': o.status }, status(o.status)),
           o.reason ? el('p', {}, o.reason) : null,
           receipt(o),
           el(
             'div',
-            { class: 'row tools' },
+            { class: 'row tools order-actions' },
             linkWhatsApp(settings().whatsapp, 'Hello Sunny Store, I am contacting you about order ' + o.id),
             button('Print receipt', () => {
               entry.classList.add('print-target');
@@ -661,6 +670,14 @@ function orders() {
   ];
 }
 function render() {
+  root.dataset.view = page;
+  const branding = settings();
+  document
+    .querySelector('.brand')
+    .replaceChildren(
+      ...(branding.logo ? [el('img', { src: branding.logo, alt: '', width: 30, height: 30 })] : []),
+      branding.name || 'Sunny Store',
+    );
   const views = { shop, cart: cartView, checkout, orders };
   root.replaceChildren(
     page === 'shop'

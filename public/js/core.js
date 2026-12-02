@@ -100,17 +100,12 @@ async function createSession() {
       headers: async () => ({ 'X-Demo-Role': role }),
     };
   }
-  const [{ initializeApp }, authSdk, checkSdk] = await Promise.all([
+  const [{ initializeApp }, authSdk] = await Promise.all([
     import('firebase/app'),
     import('firebase/auth'),
-    import('firebase/app-check'),
   ]);
   const app = initializeApp(config.firebase, location.pathname === '/' ? 'sunny-customer' : 'sunny-staff');
   const auth = authSdk.getAuth(app);
-  const check = checkSdk.initializeAppCheck(app, {
-    provider: new checkSdk.ReCaptchaV3Provider(config.siteKey),
-    isTokenAutoRefreshEnabled: true,
-  });
   await auth.authStateReady();
   return {
     user: () => auth.currentUser,
@@ -134,7 +129,6 @@ async function createSession() {
     },
     headers: async () => ({
       Authorization: 'Bearer ' + (await auth.currentUser.getIdToken()),
-      'X-Firebase-AppCheck': (await checkSdk.getToken(check)).token,
     }),
   };
 }
