@@ -380,27 +380,6 @@ function shop() {
       }),
     ),
   );
-  const shopInfo = el(
-    'footer',
-    { class: 'shop-info' },
-    el('p', {}, s.location || 'Kirari Suleman Nagar, Delhi'),
-    el('p', {}, 'Shop hours ' + (s.hours || '7 AM – 10 PM')),
-    linkWhatsApp(s.whatsapp, 'Hello Sunny Store'),
-    el(
-      'details',
-      {
-        ontoggle: async (e) => {
-          const target = e.currentTarget;
-          if (target.open && !target.dataset.loaded) {
-            const { faq } = await import('./faq.js');
-            target.append(el('p', {}, faq));
-            target.dataset.loaded = 'true';
-          }
-        },
-      },
-      el('summary', {}, 'Help and FAQ'),
-    ),
-  );
   return [
     el('div', { class: 'catalog-toolbar' }, searchBar, shortcuts),
     s.announcement ? el('p', { class: 'store-announcement' }, s.announcement) : null,
@@ -434,7 +413,6 @@ function shop() {
         ),
         results,
         more,
-        shopInfo,
       ),
     ),
   ];
@@ -785,6 +763,77 @@ function welcomeView() {
     button('Enter your details', () => navigate('details')),
     el('p', { class: 'muted' }, 'No password or OTP. Your saved details and orders are linked to this browser.'))];
 }
+// Native dialog supplies modal focus containment, Escape and background inertness.
+const profileToggle = el('button', { type: 'button', class: 'profile-toggle', 'aria-label': 'Open profile menu', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+const profileGlyph = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+profileGlyph.setAttribute('viewBox', '0 0 24 24');
+profileGlyph.setAttribute('aria-hidden', 'true');
+for (const [tag, attrs] of [['circle', { cx: 12, cy: 8, r: 3.5 }], ['path', { d: 'M4 21v-2a8 8 0 0 1 16 0v2' }]]) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  profileGlyph.append(node);
+}
+profileToggle.append(profileGlyph);
+document.querySelector('header .top').append(profileToggle);
+const profileDrawer = el('dialog', { class: 'profile-drawer', 'aria-labelledby': 'profile-menu-title' });
+document.body.append(profileDrawer);
+function closeProfileMenu() {
+  if (profileDrawer.open) profileDrawer.close();
+}
+profileDrawer.addEventListener('close', () => {
+  profileToggle.setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('profile-menu-open');
+  profileToggle.focus({ preventScroll: true });
+});
+profileDrawer.addEventListener('click', (event) => {
+  if (event.target !== profileDrawer) return;
+  const r = profileDrawer.getBoundingClientRect();
+  if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeProfileMenu();
+});
+function openProfileMenu() {
+  const brand = settings();
+  const menuAction = (label, symbol, action) => el('button', {
+    type: 'button', class: 'profile-menu-item', onclick: run(async () => { closeProfileMenu(); await action(); })
+  }, el('span', { class: 'profile-menu-symbol', 'aria-hidden': 'true' }, symbol), el('span', {}, label), el('span', { 'aria-hidden': 'true' }, '›'));
+  const accountPage = async (view) => { await refreshAccount(); navigate(view); };
+  const faqContent = el('div', { class: 'profile-faq-content', 'aria-live': 'polite' });
+  const faqSection = el('details', { class: 'profile-faq', ontoggle: async (event) => {
+    if (!event.currentTarget.open || faqContent.dataset.loaded) return;
+    faqContent.textContent = 'Loading…';
+    try {
+      const { faq } = await import('./faq.js');
+      faqContent.textContent = faq;
+      faqContent.dataset.loaded = 'true';
+    } catch { faqContent.textContent = 'Help is unavailable offline. Please try again.'; }
+  } }, el('summary', {}, 'Help & FAQs'), faqContent);
+  const contactNumber = String(brand.phone || '').replace(/[^+0-9]/g, '');
+  profileDrawer.replaceChildren(
+    el('div', { class: 'profile-drawer-heading row between' },
+      el('h2', { id: 'profile-menu-title' }, 'Your account'),
+      el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close profile menu', autofocus: true, onclick: closeProfileMenu }, '×')),
+    el('section', { class: 'profile-menu-identity' },
+      el('strong', {}, account?.profile?.name || 'Guest customer'),
+      el('p', { class: 'muted' }, 'Your account is linked to this browser.')),
+    el('nav', { class: 'profile-menu-links', 'aria-label': 'Account options' },
+      menuAction('My profile', '◉', () => accountPage('profile')),
+      menuAction('Edit personal details', '✎', async () => { await refreshAccount(); navigate('details'); }),
+      menuAction('My orders', '▤', () => accountPage('orders')),
+      menuAction('My favourites', '♡', async () => { await refreshAccount(); onlyFavourites = true; category = ''; query = ''; navigate('shop'); }),
+      menuAction('Shopping cart', '▣', () => navigate('cart'))),
+    faqSection,
+    el('section', { class: 'profile-contact stack' },
+      el('h3', {}, 'Contact the shop'),
+      el('p', {}, brand.location || 'Kirari Suleman Nagar, Delhi'),
+      el('p', {}, 'Shop hours: ' + (brand.hours || '7 AM – 10 PM')),
+      contactNumber ? el('a', { href: 'tel:' + contactNumber }, 'Call shop') : null,
+      linkWhatsApp(brand.whatsapp, 'Hello Sunny Store')),
+    el('p', { class: 'profile-menu-footer muted' }, brand.name || 'Sunny Store')
+  );
+  profileDrawer.showModal();
+  profileToggle.setAttribute('aria-expanded', 'true');
+  document.body.classList.add('profile-menu-open');
+}
+profileToggle.addEventListener('click', openProfileMenu);
 function profileView() {
   const p = account?.profile || {};
   return [
@@ -808,11 +857,12 @@ function customerNav() {
     item('Home', '⌂', page === 'shop' && !onlyFavourites, () => { onlyFavourites = false; category = ''; query = ''; navigate('shop'); }),
     item('Favourites', '♡', page === 'shop' && onlyFavourites, run(async () => { await refreshAccount(); onlyFavourites = true; category = ''; query = ''; navigate('shop'); })),
     item('Orders', '▤', page === 'orders', run(async () => { await refreshAccount(); navigate('orders'); })),
-    item('Profile', '◉', page === 'profile', run(async () => { await refreshAccount(); navigate('profile'); }))
+    item('Profile', '◉', page === 'profile', openProfileMenu)
   );
 }
 function render() {
   root.dataset.view = page;
+  profileToggle.hidden = ['welcome', 'details'].includes(page);
   const branding = settings();
   document
     .querySelector('.brand')
@@ -840,7 +890,7 @@ function nullNode() {
 function refreshViewSafely() {
   const focused = document.activeElement;
   // Never replace a live mobile text field during async catalogue updates.
-  if (focused?.matches('input, textarea, select') || page === 'details' || page === 'checkout') return;
+  if (profileDrawer.open || focused?.matches('input, textarea, select') || page === 'details' || page === 'checkout') return;
   render();
 }
 loading = true;

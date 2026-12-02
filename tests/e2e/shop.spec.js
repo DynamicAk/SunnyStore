@@ -126,6 +126,7 @@ test('first screen supports saved details and keyboard search', async ({ page })
   await expect(product(page, 'Milk')).toBeVisible();
   await expect(product(page, 'Sugar')).toHaveCount(0);
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'My profile' }).click();
   await expect(page.getByRole('heading', { name: 'Test Profile' })).toBeVisible();
 });
 test('voice button indicates listening and resets after recognition', async ({ page }) => {
@@ -169,4 +170,20 @@ test('packaged quantity steppers update cart totals and respect minimum', async 
   await expect(page.locator('#cartTotal')).toHaveText('₹84.00');
   await cartMilk.getByRole('button', { name: 'Decrease quantity' }).click();
   await expect(page.locator('#cartTotal')).toHaveText('₹56.00');
+});
+
+test('top-right profile menu opens, loads FAQ and closes', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Open profile menu' })).toBeHidden();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Your account' });
+  await expect(menu).toBeVisible();
+  await menu.getByText('Help & FAQs', { exact: true }).click();
+  await expect(menu.getByText(/Orders can be placed whenever/)).toBeVisible();
+  await menu.getByRole('button', { name: 'Close profile menu' }).click();
+  await expect(menu).toBeHidden();
+  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  await menu.getByRole('button', { name: 'Shopping cart' }).click();
+  await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
 });
