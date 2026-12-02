@@ -160,7 +160,11 @@ function orderView(order) {
         ),
       ),
     ),
-    el('p', { class: 'order-reference' }, 'Products ' + money(order.subtotal) + ' · Delivery ' + money(order.deliveryFee)),
+    el(
+      'p',
+      { class: 'order-reference' },
+      'Products ' + money(order.subtotal) + ' · Delivery ' + money(order.deliveryFee),
+    ),
   );
   const decisions = el('div', { class: 'staff-decisions' });
   if (order.proposal) details.append(el('p', {}, 'Awaiting confirmation of ' + money(order.proposal.total)));
@@ -879,7 +883,7 @@ function render() {
   root.replaceChildren(
     el(
       'div',
-      { class: 'row between' },
+      { class: 'dashboard-heading row between' },
       el('h1', {}, ownerPage ? 'Owner dashboard' : 'Staff dashboard'),
       button(
         'Sign out',
@@ -894,42 +898,54 @@ function render() {
       ),
     ),
     el(
-      'section',
-      { class: 'panel' },
-      el('p', { id: 'live-counts', 'aria-live': 'polite' }),
+      'div',
+      { class: 'workspace' },
       el(
-        'div',
-        { class: 'row' },
-        button(
-          'Refresh',
-          run(async () => refresh()),
-        ),
-        button(
-          'Enable new-order sound',
-          run(async () => {
-            audio ??= new AudioContext();
-            await audio.resume();
-            notice('New-order sound is enabled while this dashboard is open.');
-          }),
-        ),
-        state.role === 'owner' && !ownerPage ? el('a', { href: '/owner/' }, 'Owner dashboard') : null,
-      ),
-    ),
-    el(
-      'nav',
-      { class: 'chips', 'aria-label': 'Dashboard sections' },
-      Object.keys(tabs).map((name) =>
-        button(
-          name,
-          () => {
-            tab = name;
-            render();
-          },
-          tab === name ? 'primary' : 'secondary',
+        'aside',
+        { class: 'workspace-sidebar', 'aria-label': 'Staff navigation' },
+        el(
+          'nav',
+          { class: 'section-nav', 'aria-label': 'Dashboard sections' },
+          Object.keys(tabs).map((name) =>
+            button(
+              name,
+              () => {
+                tab = name;
+                render();
+              },
+              tab === name ? 'primary' : 'secondary',
+            ),
+          ),
         ),
       ),
+      el(
+        'section',
+        { class: 'workspace-content', 'aria-label': tab },
+        el(
+          'section',
+          { class: 'panel dashboard-status' },
+          el('p', { id: 'live-counts', 'aria-live': 'polite' }),
+          el(
+            'div',
+            { class: 'row' },
+            button(
+              'Refresh',
+              run(async () => refresh()),
+            ),
+            button(
+              'Enable new-order sound',
+              run(async () => {
+                audio ??= new AudioContext();
+                await audio.resume();
+                notice('New-order sound is enabled while this dashboard is open.');
+              }),
+            ),
+            state.role === 'owner' && !ownerPage ? el('a', { href: '/owner/' }, 'Owner dashboard') : null,
+          ),
+        ),
+        ...(tabs[tab] || tabs.Orders)().filter(Boolean),
+      ),
     ),
-    ...(tabs[tab] || tabs.Orders)().filter(Boolean),
   );
   updateCounts();
 }
