@@ -187,3 +187,19 @@ test('top-right profile menu opens, loads FAQ and closes', async ({ page }) => {
   await menu.getByRole('button', { name: 'Shopping cart' }).click();
   await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
 });
+
+test('data deletion lives only in the profile drawer, and orders stay accessible', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Request data deletion' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Your account' });
+  await expect(menu.getByRole('button', { name: 'Request data deletion' })).toBeVisible();
+  page.once('dialog', d => d.dismiss());
+  await menu.getByRole('button', { name: 'Request data deletion' }).click();
+  await expect(menu).toBeVisible();
+  await menu.getByRole('button', { name: 'Close profile menu' }).click();
+  await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
+});

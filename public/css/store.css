@@ -811,3 +811,24 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .profile-contact p { font-size:.78rem; margin:.1rem 0; }
 .profile-contact a { font-size:.85rem; display:inline-flex; align-items:center; min-height:44px; }
 .profile-menu-footer { margin:.65rem 0 0; font-size:.72rem; }
+
+/* Orders: compact blue heading and status accents. */
+.orders-heading { padding:1rem; background:#e8f0ff; border:1px solid #d5e3fa; border-radius:.9rem; margin:.65rem 0 1rem; color:#1e40af; }
+.orders-heading h1 { margin:0; font-size:1.65rem; }
+.orders-heading p { margin:.35rem 0 0; font-size:.9rem; color:#405679; }
+.orders-overview { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.7rem; }
+.orders-overview span { background:#fff; border-radius:.5rem; padding:.3rem .65rem; font-size:.85rem; }
+.orders-empty { text-align:center; padding:1.5rem 1rem; }
+.orders-empty-symbol { display:grid; place-items:center; width:60px; height:60px; margin:0 auto .7rem; border-radius:50%; background:#dbeafe; color:#2563eb; font-size:1.8rem; }
+.orders-empty h2 { font-size:1.15rem; margin:.4rem 0; }
+.orders-empty p { font-size:.9rem; margin:.4rem 0 1rem; }
+.orders-empty button { min-width:9rem; }
+.customer-order { border-inline-start:4px solid #83a8e9; }
+.customer-order[data-status="pending"],.customer-order[data-status="revision"] { border-inline-start-color:#cc831e; }
+.customer-order[data-status="completed"],.customer-order[data-status="accepted"],.customer-order[data-status="ready"] { border-inline-start-color:#22845e; }
+.customer-order[data-status="cancelled"],.customer-order[data-status="rejected"] { border-inline-start-color:#dc2626; }
+.profile-privacy { border-top:1px solid #dce6f5; margin-top:.65rem; padding-top:.55rem; }
+.profile-privacy h3 { font-size:.9rem; margin:0; }
+.profile-privacy p { font-size:.76rem; margin:.25rem 0; }
+.profile-delete-request { background:#fff; color:#a1262b; border:1px solid #efcaca; width:100%; min-height:44px; font-size:.82rem; margin-top:.25rem; }
+@media print { .orders-heading,.orders-empty { display:none !important; } .customer-order { border:0; } }

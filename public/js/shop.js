@@ -606,8 +606,14 @@ function receipt(order) {
   );
 }
 function orders() {
+  const orders = account?.orders || [];
   return [
-    el('h1', {}, 'My orders'),
+    el('section', { class: 'orders-heading' },
+      el('h1', {}, 'My orders'),
+      el('p', {}, 'Track your orders and view previous purchases.'),
+      orders.length ? el('div', { class: 'orders-overview' },
+        el('span', {}, el('strong', {}, String(orders.filter(active).length)), ' active'),
+        el('span', {}, el('strong', {}, String(orders.filter(o => o.status === 'completed').length)), ' completed')) : null),
     ...(account?.orders || [])
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((o) => {
@@ -671,7 +677,7 @@ function orders() {
           );
         const entry = el(
           'article',
-          { class: 'panel order-card customer-order' },
+          { class: 'panel order-card customer-order', 'data-status': o.status },
           el('p', { class: 'pill order-status', 'data-status': o.status }, status(o.status)),
           o.reason ? el('p', {}, o.reason) : null,
           receipt(o),
@@ -715,21 +721,11 @@ function orders() {
         );
         return entry;
       }),
-    !account?.orders?.length ? el('p', {}, 'You have no orders yet.') : null,
-    el(
-      'p',
-      { class: 'muted' },
-      'Your guest session stores your orders and favourites on this browser. Clearing browser data or switching devices can remove access.',
-    ),
-    button(
-      'Request data deletion',
-      run(async () => {
-        if (window.confirm('Submit a request to delete your customer information?')) {
-          await api('requestDeletion', {});
-          notice('Deletion request submitted.');
-        }
-      }),
-    ),
+    !orders.length ? el('section', { class: 'panel orders-empty' },
+      el('div', { class: 'orders-empty-symbol', 'aria-hidden': 'true' }, '▤'),
+      el('h2', {}, 'No orders yet'),
+      el('p', { class: 'muted' }, 'Your grocery orders will appear here after checkout.'),
+      button('Start shopping', () => { onlyFavourites = false; category = ''; query = ''; navigate('shop'); }, 'primary')) : null,
   ];
 }
 function finishWelcome() {
@@ -827,6 +823,16 @@ function openProfileMenu() {
       el('p', {}, 'Shop hours: ' + (brand.hours || '7 AM – 10 PM')),
       contactNumber ? el('a', { href: 'tel:' + contactNumber }, 'Call shop') : null,
       linkWhatsApp(brand.whatsapp, 'Hello Sunny Store')),
+    el('section', { class: 'profile-privacy' },
+      el('h3', {}, 'Privacy'),
+      el('p', { class: 'muted' }, 'Your orders and favourites are linked to this browser. Clearing browser data or switching devices can remove access.'),
+      el('button', { type: 'button', class: 'profile-delete-request', onclick: run(async () => {
+        if (!window.confirm('Submit a request to delete your customer information?')) return;
+        await customer();
+        await api('requestDeletion', {});
+        closeProfileMenu();
+        notice('Deletion request submitted.');
+      }) }, 'Request data deletion')),
     el('p', { class: 'profile-menu-footer muted' }, brand.name || 'Sunny Store')
   );
   profileDrawer.showModal();
