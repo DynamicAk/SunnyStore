@@ -71,17 +71,6 @@ function updateCounts() {
   const node = document.querySelector('#live-counts');
   if (!node) return;
   const orders = overview();
-  if (ownerPage) {
-    const counts = [
-      ['Pending orders', 'pending', orders.filter(o => o.status === 'pending').length],
-      ['Awaiting confirmation', 'revision', orders.filter(o => o.status === 'revision').length],
-      ['Cancellation requests', 'cancel', orders.filter(o => o.cancellationRequested).length],
-    ];
-    node.replaceChildren(...counts.map(([label, kind, count]) =>
-      el('li', { class: 'owner-count-row', 'data-kind': kind },
-        el('span', {}, label), el('strong', {}, String(count)))));
-    return;
-  }
   node.textContent =
     orders.filter((o) => o.status === 'pending').length +
     ' pending review · ' +
@@ -106,7 +95,7 @@ function ownerIcon(name) {
   }
   return svg;
 }
-function ownerOrderOverview() {
+function ownerOrderControls() {
   const sound = el('button', { type: 'button', class: 'secondary owner-icon-action' });
   function updateSound() {
     const label = ownerSoundEnabled ? 'Mute order alerts' : 'Enable order alerts';
@@ -128,13 +117,9 @@ function ownerOrderOverview() {
     notice(ownerSoundEnabled ? 'Order alerts on' : 'Order alerts muted');
   }));
   updateSound();
-  return el('section', { class: 'panel dashboard-status owner-order-overview' },
-    el('div', { class: 'row between owner-overview-heading' },
-      el('h2', {}, 'Order overview'),
-      el('div', { class: 'row owner-overview-actions' },
-        el('button', { type: 'button', class: 'secondary owner-icon-action', 'aria-label': 'Refresh', title: 'Refresh orders', onclick: run(async () => refresh()) }, ownerIcon('refresh')),
-        sound)),
-    el('ul', { id: 'live-counts', 'aria-live': 'polite', class: 'owner-count-list' }));
+  return el('div', { class: 'row owner-overview-actions owner-order-controls', role: 'group', 'aria-label': 'Order controls' },
+    el('button', { type: 'button', class: 'secondary owner-icon-action', 'aria-label': 'Refresh', title: 'Refresh orders', onclick: run(async () => refresh()) }, ownerIcon('refresh')),
+    sound);
 }
 function signIn() {
   root.dataset.staffView = 'signin';
@@ -1056,7 +1041,7 @@ function render() {
       el(
         'section',
         { class: 'workspace-content', 'aria-label': tab },
-        ownerPage ? (['Dashboard', 'Orders'].includes(tab) ? ownerOrderOverview() : null) : el(
+        ownerPage ? (['Dashboard', 'Orders'].includes(tab) ? ownerOrderControls() : null) : el(
           'section',
           { class: 'panel dashboard-status' },
           el('p', { id: 'live-counts', 'aria-live': 'polite' }),

@@ -228,19 +228,21 @@ test('owner entry and mobile navigation work', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Owner menu' })).toBeVisible();
 });
 
-test('owner order overview appears only on dashboard and orders; stock history hidden', async ({ context }) => {
+test('owner order controls appear without duplicate overview; stock history hidden', async ({ context }) => {
   const page = await signIn(context, true);
   const nav = page.getByRole('navigation', { name: 'Owner mobile navigation' });
-  const counts = page.locator('.owner-order-overview');
-  await expect(counts.locator('li')).toHaveCount(3);
+  const controls = page.getByRole('group', { name: 'Order controls' });
+  await expect(page.getByRole('heading', { name: 'Order overview' })).toHaveCount(0);
+  await expect(page.getByText('Pending orders', { exact: true })).toBeVisible();
+  await expect(page.getByText('Accepted orders', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
-  await counts.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await controls.getByRole('button', { name: 'Refresh', exact: true }).click();
   await nav.getByRole('button', { name: 'Orders', exact: true }).click();
-  await expect(counts).toBeVisible();
+  await expect(controls).toBeVisible();
   await nav.getByRole('button', { name: 'Products', exact: true }).click();
-  await expect(counts).toHaveCount(0);
+  await expect(controls).toHaveCount(0);
   await nav.getByRole('button', { name: 'Analytics', exact: true }).click();
-  await expect(counts).toHaveCount(0);
+  await expect(controls).toHaveCount(0);
   await nav.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Inventory', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Stock and bulk price changes' })).toBeVisible();
