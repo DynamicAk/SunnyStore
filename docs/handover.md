@@ -17,7 +17,7 @@ References [Firebase Spark pricing](https://firebase.google.com/pricing), [Fireb
 
 1. Set up Cloudinary product environments for test and production if the account plan supports them. Use separate environments for test images and live images.
 2. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in Netlify Functions for each context. The key and a short-lived, server-generated signature are supplied for authenticated uploads.
-3. Keep unsigned uploads disabled. Check image upload restrictions and account quotas. Upload one real WebP in the test environment from the admin product editor and one branding image from the owner settings.
+3. Use Dynamic Folders mode and create a root-level `sunny-store` folder. Grant the application key the Contributor role on that folder through the Cloudinary Admin API. Keep unsigned uploads disabled. Check image upload restrictions and account quotas. Upload one real WebP in the test environment from the admin product editor and one branding image from the owner settings.
 4. Confirm the returned URL renders, update the test product and verify the published catalogue rejects image URLs outside the configured Cloudinary account. Back up original images separately and remove unused media according to your retention schedule.
 
 Reference [Cloudinary authenticated uploads](https://cloudinary.com/documentation/upload_images).

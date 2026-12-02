@@ -95,11 +95,14 @@ export default async (request) => {
         503,
       );
       const timestamp = Math.floor(now / 1000),
-        public_id = 'sunny-store/' + id,
+        asset_folder = 'sunny-store',
+        public_id = asset_folder + '/' + id,
         overwrite = 'false';
       const signature = createHash('sha256')
         .update(
-          'overwrite=' +
+          'asset_folder=' +
+            asset_folder +
+            '&overwrite=' +
             overwrite +
             '&public_id=' +
             public_id +
@@ -108,7 +111,7 @@ export default async (request) => {
             env.CLOUDINARY_API_SECRET,
         )
         .digest('hex');
-      return json({ cloud, api_key: env.CLOUDINARY_API_KEY, timestamp, public_id, overwrite, signature });
+      return json({ cloud, api_key: env.CLOUDINARY_API_KEY, timestamp, asset_folder, public_id, overwrite, signature });
     }
     if (action === 'manageAdmin' && input.enabled === true) {
       const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
