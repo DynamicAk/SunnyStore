@@ -99,6 +99,34 @@ function add(product, v, quantity) {
   } else cart.push({ product: product.id, variant: v.id, quantity });
   saveCart();
 }
+function quantityStepper(quantity) {
+  const min = Number(quantity.min) || 1;
+  const max = Number(quantity.max) || 999;
+  quantity.max = String(max);
+  quantity.setAttribute('inputmode', 'numeric');
+  const adjust = (delta) => {
+    const current = Number(quantity.value) || min;
+    quantity.value = String(Math.max(min, Math.min(max, Math.trunc(current) + delta)));
+    quantity.dispatchEvent(new Event('input', { bubbles: true }));
+    quantity.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const minus = button('−', () => adjust(-1), 'secondary qty-minus');
+  const plus = button('+', () => adjust(1), 'secondary qty-plus');
+  minus.setAttribute('aria-label', 'Decrease quantity');
+  plus.setAttribute('aria-label', 'Increase quantity');
+  const sync = () => {
+    minus.disabled = Number(quantity.value) <= min;
+    plus.disabled = Number(quantity.value) >= max;
+  };
+  quantity.addEventListener('input', sync);
+  quantity.addEventListener('change', sync);
+  const wrapper = el('div', { class: 'quantity-stepper' }, minus, quantity, plus);
+  quantity.id ||= 'sunny-quantity-' + (++quantitySequence);
+  const label = el('label', { for: quantity.id }, 'Quantity');
+  sync();
+  return el('div', { class: 'field quantity-field' }, label, wrapper);
+}
+let quantitySequence = 0;
 function variantPicker(product) {
   const first = product.variants[0];
   const picker = select(
@@ -144,7 +172,7 @@ function variantPicker(product) {
       step: loose ? rounding : 1,
     });
     if (!loose) {
-      controls.replaceChildren(field('Quantity', weight));
+      controls.replaceChildren(quantityStepper(weight));
       return;
     }
     const amount = input('amount', (total(v, Number(weight.value)) / 100).toFixed(2), {
@@ -245,6 +273,7 @@ function shop() {
     ],
     sort,
   );
+  sorter.setAttribute('aria-label', 'Sort products');
   function show() {
     const products = catalog.products.filter(
       (p) =>
@@ -278,22 +307,13 @@ function shop() {
     show();
   });
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const voiceLang = select(
-    'language',
-    [
-      ['en-IN', 'English'],
-      ['hi-IN', 'Hindi'],
-    ],
-    'en-IN',
-  );
-  voiceLang.setAttribute('aria-label', 'Voice search language');
   show();
   let recognition;
   const voice = Speech ? button('Voice search', () => {
     if (recognition) { recognition.stop(); return; }
     const speech = new Speech();
     recognition = speech;
-    speech.lang = voiceLang.value;
+    speech.lang = /^hi(?:-|$)/i.test(navigator.language || '') ? 'hi-IN' : 'en-IN';
     const reset = () => {
       if (recognition !== speech) return;
       recognition = undefined;
@@ -324,8 +344,6 @@ function shop() {
   const filters = el(
     'div',
     { class: 'catalog-filters' },
-    field('Sort', sorter),
-    Speech ? field('Voice language', voiceLang) : null,
     button(
       onlyFavourites ? 'Show all products' : 'Favourites',
       run(async () => {
@@ -393,7 +411,10 @@ function shop() {
         'aside',
         { class: 'workspace-sidebar shop-sidebar', 'aria-label': 'Browse and filter' },
         el('h2', { class: 'category-heading' }, 'Categories'),
-        categories,
+        el('div', { class: 'category-sort-row' },
+          el('label', { class: 'compact-sort', title: 'Sort products' },
+            el('span', { 'aria-hidden': 'true' }, '↕'), sorter),
+          categories),
         filters,
       ),
       el(
@@ -446,7 +467,7 @@ function cartView() {
         'article',
         { class: 'panel' },
         el('h2', {}, p.name + ' · ' + v.label),
-        field(loose ? 'Weight (g)' : 'Quantity', quantity),
+        loose ? field('Weight (g)', quantity) : quantityStepper(quantity),
         el(
           'div',
           { class: 'row between' },
@@ -810,7 +831,7 @@ function render() {
           page === 'checkout' ? button('Back to cart', () => navigate('cart')) : null,
         ),
     ...views[page]().filter(Boolean),
-    ['welcome', 'details'].includes(page) ? null : customerNav(),
+    ['welcome', 'details'].includes(page) ? nullNode() : customerNav(),
   );
 }
 function nullNode() {

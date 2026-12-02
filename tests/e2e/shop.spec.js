@@ -142,3 +142,31 @@ test('voice button indicates listening and resets after recognition', async ({ p
   await page.getByRole('button', { name: 'Listening…' }).click();
   await expect(page.getByRole('button', { name: 'Voice search' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('compact sort and clean welcome screens', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#app')).not.toContainText(/\bnull\b/);
+  await page.getByRole('button', { name: 'Enter your details' }).click();
+  await expect(page.locator('#app')).not.toContainText(/\bnull\b/);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await expect(page.getByRole('combobox', { name: 'Voice search language' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Sort products' }).selectOption('name');
+  await expect(page.getByRole('combobox', { name: 'Sort products' })).toHaveValue('name');
+});
+test('packaged quantity steppers update cart totals and respect minimum', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  const milk = product(page, 'Milk');
+  await expect(milk.getByRole('button', { name: 'Decrease quantity' })).toBeDisabled();
+  await milk.getByRole('button', { name: 'Increase quantity' }).click();
+  await expect(milk.getByLabel('Quantity', { exact: true })).toHaveValue('2');
+  await milk.getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('button', { name: /Cart · 1/ }).click();
+  const cartMilk = page.getByRole('article').filter({ hasText: 'Milk · 500 ml' });
+  await expect(cartMilk.getByLabel('Quantity', { exact: true })).toHaveValue('2');
+  await cartMilk.getByRole('button', { name: 'Increase quantity' }).click();
+  await expect(page.locator('#cartTotal')).toHaveText('₹84.00');
+  await cartMilk.getByRole('button', { name: 'Decrease quantity' }).click();
+  await expect(page.locator('#cartTotal')).toHaveText('₹56.00');
+});
