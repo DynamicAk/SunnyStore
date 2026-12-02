@@ -34,8 +34,20 @@ export const orderTime = (t) =>
   }).format(t);
 export const checked = (name, value) => el('input', { type: 'checkbox', name, checked: value });
 export const values = (form) => Object.fromEntries(new FormData(form));
+let noticeTimer, noticeFadeTimer;
 export function notice(message) {
-  document.querySelector('#notice').textContent = message;
+  const node = document.querySelector('#notice');
+  if (!node) return;
+  clearTimeout(noticeTimer);
+  clearTimeout(noticeFadeTimer);
+  node.classList.remove('notice-fading');
+  node.textContent = message || '';
+  if (!message) return;
+  noticeFadeTimer = setTimeout(() => node.classList.add('notice-fading'), 2750);
+  noticeTimer = setTimeout(() => {
+    node.textContent = '';
+    node.classList.remove('notice-fading');
+  }, 3000);
 }
 export function run(callback) {
   return async (event) => {

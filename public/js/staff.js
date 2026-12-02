@@ -25,6 +25,7 @@ let state,
   tab = 'Dashboard',
   known = new Set(),
   audio,
+  ownerSoundEnabled = false,
   openedOrder;
 const formButton = (label) => el('button', { class: 'primary', type: 'submit' }, label);
 const textarea = (name, value = '', attrs = {}) => el('textarea', { name, ...attrs }, value);
@@ -46,7 +47,7 @@ async function refresh(renderNow = true) {
   const next = await api('dashboard');
   if (ownerPage && next.role !== 'owner') throw Error('Owner access required.');
   const newOrders = list(next.orders).filter((o) => !known.has(o.id) && o.status === 'pending');
-  if (state && newOrders.length && audio) {
+  if (state && newOrders.length && audio && (!ownerPage || ownerSoundEnabled)) {
     const beep = audio.createOscillator(),
       gain = audio.createGain();
     gain.gain.value = 0.08;
@@ -70,6 +71,17 @@ function updateCounts() {
   const node = document.querySelector('#live-counts');
   if (!node) return;
   const orders = overview();
+  if (ownerPage) {
+    const counts = [
+      ['Pending orders', 'pending', orders.filter(o => o.status === 'pending').length],
+      ['Awaiting confirmation', 'revision', orders.filter(o => o.status === 'revision').length],
+      ['Cancellation requests', 'cancel', orders.filter(o => o.cancellationRequested).length],
+    ];
+    node.replaceChildren(...counts.map(([label, kind, count]) =>
+      el('li', { class: 'owner-count-row', 'data-kind': kind },
+        el('span', {}, label), el('strong', {}, String(count)))));
+    return;
+  }
   node.textContent =
     orders.filter((o) => o.status === 'pending').length +
     ' pending review · ' +
@@ -77,6 +89,52 @@ function updateCounts() {
     ' awaiting confirmation · ' +
     orders.filter((o) => o.cancellationRequested).length +
     ' cancellation requests';
+}
+function ownerIcon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
+  const paths = {
+    refresh: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
+    sound: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9a4 4 0 0 1 0 6', 'M19 6a8 8 0 0 1 0 12'],
+    mute: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9l6 6', 'M22 9l-6 6'],
+    profile: ['M4 21v-2a8 8 0 0 1 16 0v2', 'M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0'],
+  };
+  for (const d of paths[name]) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+function ownerOrderOverview() {
+  const sound = el('button', { type: 'button', class: 'secondary owner-icon-action' });
+  function updateSound() {
+    const label = ownerSoundEnabled ? 'Mute order alerts' : 'Enable order alerts';
+    sound.setAttribute('aria-label', label);
+    sound.setAttribute('title', label);
+    sound.setAttribute('aria-pressed', String(ownerSoundEnabled));
+    sound.replaceChildren(ownerIcon(ownerSoundEnabled ? 'sound' : 'mute'));
+  }
+  sound.addEventListener('click', run(async () => {
+    if (ownerSoundEnabled) {
+      ownerSoundEnabled = false;
+      await audio?.suspend();
+    } else {
+      audio ??= new AudioContext();
+      await audio.resume();
+      ownerSoundEnabled = true;
+    }
+    updateSound();
+    notice(ownerSoundEnabled ? 'Order alerts on' : 'Order alerts muted');
+  }));
+  updateSound();
+  return el('section', { class: 'panel dashboard-status owner-order-overview' },
+    el('div', { class: 'row between owner-overview-heading' },
+      el('h2', {}, 'Order overview'),
+      el('div', { class: 'row owner-overview-actions' },
+        el('button', { type: 'button', class: 'secondary owner-icon-action', 'aria-label': 'Refresh', title: 'Refresh orders', onclick: run(async () => refresh()) }, ownerIcon('refresh')),
+        sound)),
+    el('ul', { id: 'live-counts', 'aria-live': 'polite', class: 'owner-count-list' }));
 }
 function signIn() {
   root.dataset.staffView = 'signin';
@@ -561,7 +619,7 @@ function inventory() {
           )
         : el('p', {}, 'Create a product first.'),
     ),
-    panel(
+    !ownerPage ? panel(
       'Stock history',
       ...list(state.inventoryTransactions)
         .sort((a, b) => b.at - a.at)
@@ -577,7 +635,7 @@ function inventory() {
                 .join(', '),
           ),
         ),
-    ),
+    ) : null,
   ];
 }
 function customers() {
@@ -938,6 +996,7 @@ function render() {
   if (ownerPage) {
     const header = document.querySelector('header .top');
     header.querySelector('.owner-header-toggle')?.remove();
+    ownerToggle.replaceChildren(ownerIcon('profile'));
     ownerToggle.classList.add('owner-header-toggle');
     header.append(ownerToggle);
     ownerMenu.append(
@@ -956,7 +1015,7 @@ function render() {
     });
   }
   root.replaceChildren(
-    el(
+    !ownerPage ? el(
       'div',
       { class: 'dashboard-heading row between' },
       el('h1', {}, ownerPage ? 'Owner dashboard' : 'Staff dashboard'),
@@ -972,7 +1031,7 @@ function render() {
           else signIn();
         }),
       ),
-    ),
+    ) : el('h1', { class: 'owner-visually-hidden' }, 'Owner dashboard'),
     el(
       'div',
       { class: 'workspace' },
@@ -997,7 +1056,7 @@ function render() {
       el(
         'section',
         { class: 'workspace-content', 'aria-label': tab },
-        el(
+        ownerPage ? (['Dashboard', 'Orders'].includes(tab) ? ownerOrderOverview() : null) : el(
           'section',
           { class: 'panel dashboard-status' },
           el('p', { id: 'live-counts', 'aria-live': 'polite' }),
