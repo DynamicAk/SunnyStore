@@ -536,14 +536,37 @@ function customers() {
       'aria-label': 'Search customers',
     }),
     results = el('div');
+  const normalizeName = name => String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-IN');
+  const normalizePhone = phone => {
+    const digits = String(phone || '').replace(/\D/g, '');
+    return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  };
+  const groups = new Map();
+  for (const [uid, c] of Object.entries(state.customers || {})) {
+    const name = normalizeName(c.name), phone = normalizePhone(c.phone);
+    // Never combine incomplete identities simply because a field is missing.
+    const key = JSON.stringify(name && phone ? [name, phone] : ['uid', uid]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { customer: c, uids: new Set() };
+      groups.set(key, group);
+    }
+    group.uids.add(uid);
+    if (Number(c.consentAt || 0) >= Number(group.customer.consentAt || 0)) group.customer = c;
+  }
   function show() {
+    const term = search.value.trim().toLocaleLowerCase('en-IN');
+    const digits = term.replace(/\D/g, '');
+    const phoneSearch = digits && /^[+\d\s()-]+$/.test(term);
     results.replaceChildren(
-      ...Object.entries(state.customers || {})
-        .filter(([, c]) => (c.name + ' ' + c.phone).toLowerCase().includes(search.value.toLowerCase()))
-        .map(([uid, c]) =>
+      ...[...groups.values()]
+        .filter(({ customer: c }) => !term ||
+          (c.name + ' ' + c.phone).toLocaleLowerCase('en-IN').includes(term) ||
+          (phoneSearch && normalizePhone(c.phone).includes(normalizePhone(term))))
+        .map(({ customer: c, uids }) =>
           el(
             'details',
-            { class: 'panel' },
+            { class: 'panel customer-record' },
             el('summary', {}, c.name + ' · ' + c.phone),
             el('p', {}, c.address),
             linkWhatsApp(c.phone, 'Hello from Sunny Store'),
@@ -551,10 +574,8 @@ function customers() {
               'ul',
               {},
               overview()
-                .filter((o) => o.uid === uid)
-                .map((o) =>
-                  el('li', {}, o.id.slice(0, 8) + ' · ' + status(o.status) + ' · ' + money(o.total)),
-                ),
+                .filter(o => uids.has(o.uid))
+                .map(o => el('li', {}, o.id.slice(0, 8) + ' · ' + status(o.status) + ' · ' + money(o.total))),
             ),
           ),
         ),
@@ -944,7 +965,7 @@ function render() {
       el(
         'section',
         { class: 'workspace-content', 'aria-label': tab },
-        ownerPage ? (['Dashboard', 'Orders'].includes(tab) ? ownerOrderControls() : null) : el(
+        ownerPage ? (tab === 'Dashboard' ? ownerOrderControls() : null) : el(
           'section',
           { class: 'panel dashboard-status' },
           el('p', { id: 'live-counts', 'aria-live': 'polite' }),

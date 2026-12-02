@@ -238,7 +238,7 @@ test('owner order controls appear without duplicate overview or inventory', asyn
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
   await controls.getByRole('button', { name: 'Refresh', exact: true }).click();
   await nav.getByRole('button', { name: 'Orders', exact: true }).click();
-  await expect(controls).toBeVisible();
+  await expect(controls).toHaveCount(0);
   await nav.getByRole('button', { name: 'Products', exact: true }).click();
   await expect(controls).toHaveCount(0);
   await nav.getByRole('button', { name: 'Analytics', exact: true }).click();
