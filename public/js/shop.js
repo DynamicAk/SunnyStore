@@ -161,7 +161,11 @@ function variantPicker(product) {
       weight.value = quantityForBudget(Math.round(Number(amount.value) * 100), price(v), rounding);
       estimate.textContent = money(total(v, Number(weight.value)));
     });
-    controls.replaceChildren(field('Weight (g)', weight), field('Budget (₹)', amount), estimate);
+    controls.replaceChildren(
+      el('details', { class: 'loose-picker', open: true },
+        el('summary', {}, 'Weight / budget'),
+        el('div', { class: 'loose-fields' }, field('Weight (g)', weight), field('Budget (₹)', amount), estimate)),
+    );
   }
   picker.addEventListener('change', show);
   show();
@@ -363,6 +367,13 @@ function shop() {
   return [
     el('div', { class: 'catalog-toolbar' }, searchBar, shortcuts),
     s.announcement ? el('p', { class: 'store-announcement' }, s.announcement) : null,
+    !readLocal('sunny.welcomeSeen', false) ? el('section', { class: 'welcome-banner' },
+      el('div', {}, el('h2', {}, 'Welcome to ' + (s.name || 'Sunny Store')),
+        el('p', {}, 'Your neighbourhood grocery store. Browse without a password.')),
+      button('Continue as guest', () => {
+        localStorage.setItem('sunny.welcomeSeen', 'true');
+        render();
+      }, 'primary')) : null,
     el(
       'div',
       { class: 'workspace' },
@@ -533,7 +544,13 @@ function checkout() {
       checked('consent', false),
       'I agree that Sunny Store can use my contact and order details to fulfil my order. I can request deletion from My orders.',
     ),
-    el('strong', {}, 'Products ' + money(subtotal())),
+    el('section', { class: 'checkout-summary' },
+      el('h2', {}, 'Order summary'),
+      ...cart.filter(variant).map(line => el('div', { class: 'row between' },
+        el('span', {}, find(line).name + ' · ' + variant(line).label),
+        el('strong', {}, money(total(variant(line), line.quantity))))),
+      el('div', { class: 'row between checkout-total' }, el('strong', {}, 'Product subtotal'), el('strong', {}, money(subtotal()))),
+      el('p', { class: 'muted' }, 'Delivery charges, if applicable, will be confirmed by the shop.')),
     formButton('Place order'),
   );
   form.elements.consent.required = true;
@@ -704,6 +721,32 @@ function orders() {
     ),
   ];
 }
+function profileView() {
+  const p = account?.profile || {};
+  return [
+    el('h1', {}, 'Your profile'),
+    el('section', { class: 'panel stack' },
+      el('h2', {}, p.name || 'Guest customer'),
+      el('p', { class: 'muted' }, 'No password or OTP required. Your account is linked to this browser.'),
+      p.phone ? el('p', {}, 'Mobile: ' + p.phone) : null,
+      p.address ? el('p', {}, 'Saved address: ' + p.address) : null,
+      el('p', {}, 'You can update your contact details and address during checkout.'),
+      button('My orders', run(async () => { await refreshAccount(); navigate('orders'); }), 'primary'),
+      button('Browse groceries', () => { onlyFavourites = false; navigate('shop'); })),
+  ];
+}
+function customerNav() {
+  const item = (label, symbol, selected, callback) => el('button', {
+    type: 'button', class: selected ? 'mobile-nav-active' : '',
+    'aria-current': selected ? 'page' : null, onclick: callback
+  }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, symbol), label);
+  return el('nav', { class: 'customer-mobile-nav', 'aria-label': 'Mobile customer navigation' },
+    item('Home', '⌂', page === 'shop' && !onlyFavourites, () => { onlyFavourites = false; category = ''; query = ''; navigate('shop'); }),
+    item('Favourites', '♡', page === 'shop' && onlyFavourites, run(async () => { await refreshAccount(); onlyFavourites = true; category = ''; query = ''; navigate('shop'); })),
+    item('Orders', '▤', page === 'orders', run(async () => { await refreshAccount(); navigate('orders'); })),
+    item('Profile', '◉', page === 'profile', run(async () => { await refreshAccount(); navigate('profile'); }))
+  );
+}
 function render() {
   root.dataset.view = page;
   const branding = settings();
@@ -713,7 +756,7 @@ function render() {
       ...(branding.logo ? [el('img', { src: branding.logo, alt: '', width: 30, height: 30 })] : []),
       branding.name || 'Sunny Store',
     );
-  const views = { shop, cart: cartView, checkout, orders };
+  const views = { shop, cart: cartView, checkout, orders, profile: profileView };
   root.replaceChildren(
     page === 'shop'
       ? nullNode()
@@ -724,6 +767,7 @@ function render() {
           page === 'checkout' ? button('Back to cart', () => navigate('cart')) : null,
         ),
     ...views[page]().filter(Boolean),
+    customerNav(),
   );
 }
 function nullNode() {

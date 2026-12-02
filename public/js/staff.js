@@ -22,7 +22,7 @@ const root = document.querySelector('#app'),
 let unsubscribe;
 let state,
   session,
-  tab = 'Orders',
+  tab = 'Dashboard',
   known = new Set(),
   audio,
   openedOrder;
@@ -79,9 +79,12 @@ function updateCounts() {
     ' cancellation requests';
 }
 function signIn() {
+  root.dataset.staffView = 'signin';
   root.replaceChildren(
     panel(
       ownerPage ? 'Owner sign-in' : 'Admin sign-in',
+      el('img', { class: 'signin-logo', src: '/icons/sunny-192.png', alt: '', width: 64, height: 64 }),
+      el('p', { class: 'muted' }, 'Secure staff access · Use your assigned email and password.'),
       form(
         'Sign in',
         async (data) => {
@@ -863,8 +866,31 @@ function owner() {
     ),
   ];
 }
+function dashboard() {
+  const orders = overview();
+  const metric = (label, value) => el('div', { class: 'panel staff-metric' },
+    el('span', { class: 'muted' }, label), el('strong', { class: 'metric' }, String(value)));
+  const go = (name) => { tab = name; render(); window.scrollTo(0, 0); };
+  const out = list(state.products).filter(p => p.enabled && !p.deleted).filter(p =>
+    list(p.variants).some(v => v.enabled && (state.inventory?.[p.id + ':' + (v.shared ? 'bulk' : v.id)] || 0) <= 0)).length;
+  return [
+    el('div', { class: 'staff-metrics' },
+      metric('Pending orders', orders.filter(o => o.status === 'pending').length),
+      metric('Accepted orders', orders.filter(o => o.status === 'accepted').length),
+      metric('Completed orders', orders.filter(o => o.status === 'completed').length),
+      metric('Out of stock products', out)),
+    el('section', { class: 'panel stack' }, el('h2', {}, 'Quick actions'),
+      el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products'), 'primary'),
+        button('Update stock', () => go('Inventory')), button('View orders', () => go('Orders')))),
+    el('h2', {}, 'Recent orders'),
+    ...orders.slice(0, 5).map(orderView),
+    orders.length ? null : el('p', {}, 'No orders yet.'),
+  ];
+}
 function render() {
+  root.dataset.staffView = 'dashboard';
   const tabs = {
+    Dashboard: dashboard,
     Orders: () => [
       el('h2', {}, 'Orders'),
       ...overview().map(orderView),
@@ -892,7 +918,7 @@ function render() {
           unsubscribe = undefined;
           await session.signOut();
           state = undefined;
-          tab = 'Orders';
+          tab = 'Dashboard';
           signIn();
         }),
       ),
@@ -905,7 +931,7 @@ function render() {
         { class: 'workspace-sidebar', 'aria-label': 'Staff navigation' },
         el(
           'nav',
-          { class: 'section-nav', 'aria-label': 'Dashboard sections' },
+          { class: 'section-nav staff-section-nav', 'aria-label': 'Dashboard sections' },
           Object.keys(tabs).map((name) =>
             button(
               name,
@@ -967,7 +993,7 @@ async function syncStaff() {
     const editing =
       document.activeElement?.closest('input,textarea,select,button') ||
       document.querySelector('details[open]');
-    await refresh(tab === 'Orders' && !editing);
+    await refresh(['Dashboard', 'Orders'].includes(tab) && !editing);
   } catch (error) {
     notice(error.message);
   }

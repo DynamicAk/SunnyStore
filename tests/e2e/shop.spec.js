@@ -25,7 +25,7 @@ async function place(page) {
 }
 async function openOrders(page) {
   await page.getByRole('button', { name: 'Browse groceries' }).click();
-  await page.getByRole('button', { name: /My orders/ }).click();
+  await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
 }
 test('mobile guest pickup moves from catalogue to staff acceptance and receipt', async ({
   page,
@@ -96,4 +96,15 @@ test('built storefront reloads catalogue and cart offline', async ({ page, conte
   await expect(product(page, 'Milk')).toBeVisible();
   await page.getByRole('button', { name: /Cart · 1/ }).click();
   await expect(page.getByText('Milk · 500 ml')).toBeVisible();
+});
+
+test('mobile welcome, navigation and staff dashboard are available', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Continue as guest' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await expect(page.getByRole('navigation', { name: 'Mobile customer navigation' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue as guest' })).toHaveCount(0);
+  const staff = await signIn(context);
+  await expect(staff.getByText('Pending orders', { exact: true })).toBeVisible();
+  await expect(staff.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
 });
