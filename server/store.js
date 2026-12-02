@@ -199,7 +199,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   for (const field of fields) db[field] ??= {};
   const role = roleFor(db, identity),
     uid = identity.uid;
-  const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion'].includes(action);
+  const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion', 'saveProfile'].includes(action);
   const owner = ['settings', 'manageAdmin', 'processDeletion', 'restore'].includes(action);
   requireThat(customer ? role === 'customer' : owner ? role === 'owner' : staff(role), 'Access denied', 403);
   let record,
@@ -210,6 +210,16 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     if (staffChanged) db.signals.staff = id;
     if (target) (db.signals.customers ??= {})[target] = id;
   };
+  if (action === 'saveProfile') {
+    const name = clean(input.name, 80);
+    const phone = clean(input.phone, 24).replace(/[ ()-]/g, '');
+    const address = clean(input.address, 400);
+    requireThat(name && /^\+?\d{10,15}$/.test(phone) && input.consent === true,
+      'Enter valid contact details and accept the privacy notice');
+    db.customers[uid] = { name, phone, address, consentAt: now };
+    signal(uid);
+    return result;
+  }
   if (action === 'place') {
     requireThat(key(input.requestId), 'Missing submission key');
     const requests = (db.idempotencyKeys[uid] ??= {});

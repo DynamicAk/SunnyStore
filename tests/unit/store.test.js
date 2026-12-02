@@ -137,3 +137,13 @@ it('finds Hindi, Hinglish and misspellings and rounds a budget down to a weight 
   expect(matches(product, 'milk')).toBe(false);
   expect(quantityForBudget(1234, 8000, 5)).toBe(150);
 });
+
+it('saves only the authenticated anonymous customer profile with consent', () => {
+  const f = fixture();
+  const data = { name: 'Buyer', phone: '9999999999', address: 'Example', consent: true, uid: 'other' };
+  expect(() => f.apply(admin, 'saveProfile', data)).toThrow('Access denied');
+  expect(() => f.apply(customer, 'saveProfile', { ...data, consent: false })).toThrow('privacy');
+  f.apply(customer, 'saveProfile', data);
+  expect(dashboard(f.state(), customer).profile.name).toBe('Buyer');
+  expect(dashboard(f.state(), { uid: 'other', provider: 'anonymous' }).profile).toBeUndefined();
+});

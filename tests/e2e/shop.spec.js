@@ -32,6 +32,7 @@ test('mobile guest pickup moves from catalogue to staff acceptance and receipt',
   context,
 }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
   await checkout(page, 'Pilot Customer');
   await place(page);
@@ -48,6 +49,7 @@ test('delivery revisions require confirmation and owner sees the audit history',
   context,
 }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   await page.getByRole('searchbox', { name: 'Search groceries' }).fill('चावल');
   const rice = product(page, 'Basmati Rice');
   await rice.getByLabel('Weight (g)').fill('6500');
@@ -86,6 +88,7 @@ test('delivery revisions require confirmation and owner sees the audit history',
 });
 test('built storefront reloads catalogue and cart offline', async ({ page, context }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(false);
@@ -107,4 +110,35 @@ test('mobile welcome, navigation and staff dashboard are available', async ({ pa
   const staff = await signIn(context);
   await expect(staff.getByText('Pending orders', { exact: true })).toBeVisible();
   await expect(staff.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
+});
+
+test('first screen supports saved details and keyboard search', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Welcome to Sunny Store' })).toBeVisible();
+  await page.getByRole('button', { name: 'Enter your details' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Test Profile');
+  await page.getByLabel('Mobile number').fill('9999999999');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  const search = page.getByRole('searchbox', { name: 'Search groceries' });
+  await search.pressSequentially('milk');
+  await expect(search).toHaveValue('milk');
+  await expect(product(page, 'Milk')).toBeVisible();
+  await expect(product(page, 'Sugar')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Test Profile' })).toBeVisible();
+});
+test('voice button indicates listening and resets after recognition', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() { this.onstart?.(); }
+      stop() { this.onend?.(); }
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await page.getByRole('button', { name: 'Voice search' }).click();
+  await expect(page.getByRole('button', { name: 'Listening…' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Listening…' }).click();
+  await expect(page.getByRole('button', { name: 'Voice search' })).toHaveAttribute('aria-pressed', 'false');
 });

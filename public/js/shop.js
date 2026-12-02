@@ -25,7 +25,7 @@ let catalog = readLocal('sunny.catalog', {
   }),
   cart = readLocal('sunny.cart', []);
 let watching = false;
-let page = 'shop',
+let page = readLocal('sunny.onboardedV2', false) ? 'shop' : 'welcome',
   query = '',
   category = '',
   sort = 'default',
@@ -224,6 +224,8 @@ function shop() {
   const s = settings();
   const search = input('search', query, {
     type: 'search',
+    inputmode: 'search',
+    autocomplete: 'off',
     placeholder: 'Search groceries',
     'aria-label': 'Search groceries',
   });
@@ -262,11 +264,15 @@ function shop() {
       );
     more.hidden = products.length <= limit;
   }
-  search.addEventListener('input', () => {
+  function updateSearch() {
     query = search.value;
     limit = 20;
     show();
+  }
+  search.addEventListener('input', (event) => {
+    if (!event.isComposing) updateSearch();
   });
+  search.addEventListener('compositionend', updateSearch);
   sorter.addEventListener('change', () => {
     sort = sorter.value;
     show();
@@ -282,26 +288,39 @@ function shop() {
   );
   voiceLang.setAttribute('aria-label', 'Voice search language');
   show();
-  const searchBar = el(
-    'div',
-    { class: 'search' },
-    search,
-    Speech
-      ? button(
-          'Voice search',
-          run(async () => {
-            const speech = new Speech();
-            speech.lang = voiceLang.value;
-            speech.onresult = (e) => {
-              search.value = e.results[0][0].transcript;
-              search.dispatchEvent(new Event('input'));
-            };
-            speech.onerror = () => notice('Voice search unavailable. Try typing your search.');
-            speech.start();
-          }),
-        )
-      : null,
-  );
+  let recognition;
+  const voice = Speech ? button('Voice search', () => {
+    if (recognition) { recognition.stop(); return; }
+    const speech = new Speech();
+    recognition = speech;
+    speech.lang = voiceLang.value;
+    const reset = () => {
+      if (recognition !== speech) return;
+      recognition = undefined;
+      voice.classList.remove('listening');
+      voice.textContent = 'Voice search';
+      voice.setAttribute('aria-pressed', 'false');
+    };
+    speech.onstart = () => {
+      voice.classList.add('listening');
+      voice.textContent = 'Listening…';
+      voice.setAttribute('aria-pressed', 'true');
+    };
+    speech.onresult = (event) => {
+      if (!search.isConnected) return;
+      search.value = event.results[0][0].transcript;
+      updateSearch();
+    };
+    speech.onend = reset;
+    speech.onerror = () => {
+      reset();
+      notice('Voice search unavailable. Try typing your search.');
+    };
+    try { speech.start(); }
+    catch { reset(); notice('Voice search unavailable. Try typing your search.'); }
+  }, 'secondary voice-button') : null;
+  if (voice) voice.setAttribute('aria-pressed', 'false');
+  const searchBar = el('div', { class: 'search' }, search, voice);
   const filters = el(
     'div',
     { class: 'catalog-filters' },
@@ -367,13 +386,6 @@ function shop() {
   return [
     el('div', { class: 'catalog-toolbar' }, searchBar, shortcuts),
     s.announcement ? el('p', { class: 'store-announcement' }, s.announcement) : null,
-    !readLocal('sunny.welcomeSeen', false) ? el('section', { class: 'welcome-banner' },
-      el('div', {}, el('h2', {}, 'Welcome to ' + (s.name || 'Sunny Store')),
-        el('p', {}, 'Your neighbourhood grocery store. Browse without a password.')),
-      button('Continue as guest', () => {
-        localStorage.setItem('sunny.welcomeSeen', 'true');
-        render();
-      }, 'primary')) : null,
     el(
       'div',
       { class: 'workspace' },
@@ -721,6 +733,37 @@ function orders() {
     ),
   ];
 }
+function finishWelcome() {
+  localStorage.setItem('sunny.onboardedV2', 'true');
+  navigate('shop');
+}
+function detailsForm(onSaved) {
+  const profile = account?.profile || {};
+  const form = el('form', { class: 'panel stack', onsubmit: run(async () => {
+    await customer();
+    await api('saveProfile', { ...values(form), consent: form.elements.consent.checked });
+    await refreshAccount();
+    onSaved();
+  }) },
+    el('h2', {}, 'Enter your details'),
+    field('Name', input('name', profile.name || '', { required: true, maxlength: 80, autocomplete: 'name' })),
+    field('Mobile number', input('phone', profile.phone || '', { type: 'tel', inputmode: 'tel', required: true, maxlength: 24, autocomplete: 'tel' })),
+    field('Delivery address (optional)', textArea('address', profile.address || '')),
+    el('label', {}, checked('consent', false), 'I agree to Sunny Store using these details to manage my profile and fulfil orders.'),
+    formButton('Save and continue'));
+  form.elements.consent.required = true;
+  return form;
+}
+function welcomeView() {
+  const brand = settings();
+  return [el('section', { class: 'welcome-screen panel stack' },
+    el('img', { src: brand.logo || '/icons/sunny-192.png', alt: '', width: 88, height: 88 }),
+    el('h1', {}, 'Welcome to ' + (brand.name || 'Sunny Store')),
+    el('p', { class: 'muted' }, 'Your neighbourhood grocery store.'),
+    button('Continue as guest', finishWelcome, 'primary'),
+    button('Enter your details', () => navigate('details')),
+    el('p', { class: 'muted' }, 'No password or OTP. Your saved details and orders are linked to this browser.'))];
+}
 function profileView() {
   const p = account?.profile || {};
   return [
@@ -730,7 +773,7 @@ function profileView() {
       el('p', { class: 'muted' }, 'No password or OTP required. Your account is linked to this browser.'),
       p.phone ? el('p', {}, 'Mobile: ' + p.phone) : null,
       p.address ? el('p', {}, 'Saved address: ' + p.address) : null,
-      el('p', {}, 'You can update your contact details and address during checkout.'),
+      button('Edit personal details', () => navigate('details')),
       button('My orders', run(async () => { await refreshAccount(); navigate('orders'); }), 'primary'),
       button('Browse groceries', () => { onlyFavourites = false; navigate('shop'); })),
   ];
@@ -756,29 +799,36 @@ function render() {
       ...(branding.logo ? [el('img', { src: branding.logo, alt: '', width: 30, height: 30 })] : []),
       branding.name || 'Sunny Store',
     );
-  const views = { shop, cart: cartView, checkout, orders, profile: profileView };
+  const views = { shop, cart: cartView, checkout, orders, profile: profileView, welcome: welcomeView, details: () => [detailsForm(finishWelcome)] };
   root.replaceChildren(
-    page === 'shop'
+    ['shop', 'welcome'].includes(page)
       ? nullNode()
       : el(
           'nav',
           { class: 'row tools' },
-          button('Browse groceries', () => navigate('shop')),
+          button(page === 'details' ? 'Back' : 'Browse groceries', () => navigate(page === 'details' ? (readLocal('sunny.onboardedV2', false) ? 'profile' : 'welcome') : 'shop')),
           page === 'checkout' ? button('Back to cart', () => navigate('cart')) : null,
         ),
     ...views[page]().filter(Boolean),
-    customerNav(),
+    ['welcome', 'details'].includes(page) ? null : customerNav(),
   );
 }
 function nullNode() {
   return document.createTextNode('');
 }
+function refreshViewSafely() {
+  const focused = document.activeElement;
+  // Never replace a live mobile text field during async catalogue updates.
+  if (focused?.matches('input, textarea, select') || page === 'details' || page === 'checkout') return;
+  render();
+}
 loading = true;
+render();
 void refreshCatalog()
   .catch(() => notice('Showing saved groceries. Reconnect for current prices and checkout.'))
   .finally(() => {
     loading = false;
-    render();
+    refreshViewSafely();
   });
 if ('serviceWorker' in navigator)
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
@@ -800,6 +850,6 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => {
   if (page === 'shop')
     void refreshCatalog()
-      .then(render)
+      .then(refreshViewSafely)
       .catch(() => {});
 });
