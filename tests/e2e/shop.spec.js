@@ -82,7 +82,8 @@ test('delivery revisions require confirmation and owner sees the audit history',
   await detail.getByRole('button', { name: 'Accept order' }).click();
   await expect(staff.getByText(/Delivery Test · Accepted/)).toBeVisible();
   const owner = await signIn(context, true);
-  await owner.getByRole('button', { name: 'Owner', exact: true }).click();
+  await owner.getByRole('button', { name: 'Open owner menu' }).click();
+  await owner.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Owner', exact: true }).click();
   await expect(owner.getByRole('heading', { name: 'Activity log' })).toBeVisible();
   await expect(owner.getByText(/admin admin · revise /)).toBeVisible();
 });
@@ -202,4 +203,29 @@ test('data deletion lives only in the profile drawer, and orders stay accessible
   await expect(menu).toBeVisible();
   await menu.getByRole('button', { name: 'Close profile menu' }).click();
   await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
+});
+
+test('customer can return to welcome without clearing cart', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  await page.getByRole('button', { name: 'Return to welcome' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to Sunny Store' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Store owner sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await expect(page.getByRole('button', { name: /Cart · 1/ })).toBeVisible();
+});
+test('owner entry and mobile navigation work', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Store owner sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Owner sign-in' })).toBeVisible();
+  await page.getByLabel('Email').fill('owner@example.test');
+  await page.getByLabel('Password').fill('demo-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Owner dashboard' })).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Owner mobile navigation' });
+  await expect(nav).toBeVisible();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('dialog', { name: 'Owner menu' })).toBeVisible();
 });

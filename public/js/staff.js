@@ -80,6 +80,21 @@ function updateCounts() {
 }
 function signIn() {
   root.dataset.staffView = 'signin';
+  if (ownerPage) {
+    root.replaceChildren(el('section', { class: 'panel stack welcome-screen owner-welcome' },
+      el('img', { src: '/icons/sunny-192.png', alt: '', width: 80, height: 80 }),
+      el('h1', {}, 'Owner sign-in'),
+      el('p', { class: 'muted' }, 'Manage your Sunny Store. Authorized owner accounts only.'),
+      form('Sign in', async (data) => {
+        await session.signIn(data.email, data.password);
+        try { await refresh(); notice(''); }
+        catch (error) { await session.signOut(); throw error; }
+      },
+        field('Email', input('email', '', { type: 'email', autocomplete: 'username', required: true })),
+        field('Password', input('password', '', { type: 'password', autocomplete: 'current-password', required: true }))),
+      el('a', { class: 'owner-entry-link', href: '/' }, 'Back to shopping')));
+    return;
+  }
   root.replaceChildren(
     panel(
       ownerPage ? 'Owner sign-in' : 'Admin sign-in',
@@ -906,6 +921,40 @@ function render() {
     tabs.Settings = settings;
     tabs.Owner = owner;
   }
+  const goOwner = (name) => { tab = name; render(); window.scrollTo(0, 0); };
+  const signOutOwner = run(async () => {
+    unsubscribe?.();
+    unsubscribe = undefined;
+    await session.signOut();
+    state = undefined;
+    known.clear();
+    openedOrder = undefined;
+    tab = 'Dashboard';
+    localStorage.removeItem('sunny.onboardedV2');
+    location.assign('/');
+  });
+  const ownerMenu = ownerPage ? el('dialog', { class: 'profile-drawer owner-menu', 'aria-label': 'Owner menu' }) : null;
+  const ownerToggle = ownerPage ? el('button', { type: 'button', class: 'profile-toggle', 'aria-label': 'Open owner menu', 'aria-haspopup': 'dialog', onclick: () => ownerMenu.showModal() }, '◉') : null;
+  if (ownerPage) {
+    const header = document.querySelector('header .top');
+    header.querySelector('.owner-header-toggle')?.remove();
+    ownerToggle.classList.add('owner-header-toggle');
+    header.append(ownerToggle);
+    ownerMenu.append(
+      el('div', { class: 'profile-drawer-heading row between' }, el('h2', {}, 'Owner account'),
+        el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close owner menu', onclick: () => ownerMenu.close() }, '×')),
+      el('section', { class: 'profile-menu-identity' }, el('strong', {}, 'Store owner'), el('p', { class: 'muted' }, 'Manage your shop')),
+      el('nav', { class: 'profile-menu-links', 'aria-label': 'Owner options' },
+        ...['Categories', 'Inventory', 'Customers', 'Settings', 'Owner'].map(name =>
+          button(name, () => { ownerMenu.close(); goOwner(name); }, 'profile-menu-item'))),
+      button('Sign out', signOutOwner, 'secondary'),
+      el('a', { class: 'owner-entry-link', href: '/' }, 'Back to shopping'));
+    ownerMenu.addEventListener('click', event => {
+      if (event.target !== ownerMenu) return;
+      const r = ownerMenu.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) ownerMenu.close();
+    });
+  }
   root.replaceChildren(
     el(
       'div',
@@ -919,7 +968,8 @@ function render() {
           await session.signOut();
           state = undefined;
           tab = 'Dashboard';
-          signIn();
+          if (ownerPage) { localStorage.removeItem('sunny.onboardedV2'); location.assign('/'); }
+          else signIn();
         }),
       ),
     ),
@@ -972,6 +1022,10 @@ function render() {
         ...(tabs[tab] || tabs.Orders)().filter(Boolean),
       ),
     ),
+    ...(ownerPage ? [ownerMenu, el('nav', { class: 'owner-bottom-nav', 'aria-label': 'Owner mobile navigation' },
+      ...[['Dashboard','⌂'],['Orders','▤'],['Products','▣'],['Analytics','▥']].map(([name, symbol]) =>
+        el('button', { type: 'button', class: tab === name ? 'mobile-nav-active' : '', 'aria-current': tab === name ? 'page' : null, onclick: () => goOwner(name) }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, symbol), name)),
+      el('button', { type: 'button', onclick: () => ownerMenu.showModal() }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, '☰'), 'More'))] : []),
   );
   updateCounts();
 }

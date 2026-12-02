@@ -757,6 +757,7 @@ function welcomeView() {
     el('p', { class: 'muted' }, 'Your neighbourhood grocery store.'),
     button('Continue as guest', finishWelcome, 'primary'),
     button('Enter your details', () => navigate('details')),
+    el('a', { class: 'owner-entry-link', href: '/owner/' }, 'Store owner sign in'),
     el('p', { class: 'muted' }, 'No password or OTP. Your saved details and orders are linked to this browser.'))];
 }
 // Native dialog supplies modal focus containment, Escape and background inertness.
@@ -833,6 +834,17 @@ function openProfileMenu() {
         closeProfileMenu();
         notice('Deletion request submitted.');
       }) }, 'Request data deletion')),
+    el('div', { class: 'profile-exit-actions' },
+      el('a', { class: 'owner-entry-link', href: '/owner/' }, 'Store owner sign in'),
+      button('Return to welcome', () => {
+        closeProfileMenu();
+        localStorage.removeItem('sunny.onboardedV2');
+        onlyFavourites = false;
+        category = '';
+        query = '';
+        notice('');
+        navigate('welcome');
+      })),
     el('p', { class: 'profile-menu-footer muted' }, brand.name || 'Sunny Store')
   );
   profileDrawer.showModal();
