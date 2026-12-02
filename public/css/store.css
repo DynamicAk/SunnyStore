@@ -794,3 +794,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .profile-menu-footer { font-size:.8rem; text-align:center; margin-top:1.5rem; }
 @media(prefers-reduced-motion:reduce) { .profile-drawer[open] { animation:none; } }
 @media print { .profile-toggle,.profile-drawer { display:none !important; } }
+
+/* Keep the account drawer compact while retaining accessible touch targets. */
+.profile-drawer { width:min(80vw,300px); padding:.65rem .75rem calc(.75rem + env(safe-area-inset-bottom,0px)); }
+.profile-drawer-heading { gap:.35rem; }
+.profile-drawer-heading h2 { font-size:1.05rem; }
+.profile-menu-identity { margin:.5rem 0 .35rem; padding:.6rem .75rem; border-radius:.65rem; }
+.profile-menu-identity p { font-size:.76rem; line-height:1.4; }
+.profile-menu-links { gap:0; }
+.profile-menu-item { min-height:44px; padding:.35rem .4rem; gap:.4rem; grid-template-columns:1.25rem minmax(0,1fr) auto; font-size:.85rem; }
+.profile-menu-symbol { font-size:1.05rem; }
+.profile-faq { margin:.5rem 0; padding:.65rem; font-size:.85rem; }
+.profile-faq-content { font-size:.8rem; padding-top:.35rem; }
+.profile-contact { padding-top:.5rem; gap:.2rem; }
+.profile-contact h3 { font-size:.9rem; }
+.profile-contact p { font-size:.78rem; margin:.1rem 0; }
+.profile-contact a { font-size:.85rem; display:inline-flex; align-items:center; min-height:44px; }
+.profile-menu-footer { margin:.65rem 0 0; font-size:.72rem; }
