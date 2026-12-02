@@ -109,11 +109,12 @@ function variantPicker(product) {
     ]),
     first.id,
   );
-  const controls = el('div', { class: 'stack' });
+  const controls = el('div', { class: 'variant-controls' });
+  const currentPrice = el('p', { class: 'catalog-price', 'aria-live': 'polite' });
   const form = el(
     'form',
     {
-      class: 'stack',
+      class: 'product-purchase',
       onsubmit: run(async () => {
         const v = product.variants.find((v) => v.id === picker.value),
           count = Number(form.elements.quantity.value);
@@ -122,14 +123,20 @@ function variantPicker(product) {
         render();
       }),
     },
-    field('Option', picker),
-    controls,
-    formButton('Add to cart'),
+    currentPrice,
+    product.variants.length > 1 ? field('Option', picker) : null,
+    el('div', { class: 'purchase-controls' }, controls, formButton('Add to cart')),
   );
   function show() {
     const v = product.variants.find((v) => v.id === picker.value),
       loose = v.type === 'loose',
       rounding = settings().rounding;
+    currentPrice.replaceChildren(
+      el('strong', {}, money(price(v))),
+      v.offer != null && v.offer < v.price ? el('del', {}, money(v.price)) : null,
+      el('span', {}, loose ? '/ kg' : v.label),
+    );
+    form.classList.toggle('purchase-loose', loose);
     const weight = input('quantity', loose ? Math.max(rounding, Math.ceil(v.min / rounding) * rounding) : 1, {
       type: 'number',
       required: true,
@@ -161,37 +168,51 @@ function variantPicker(product) {
   return form;
 }
 function productCard(product) {
-  const fav = account?.favourites?.includes(product.id);
+  const fav = account?.favourites?.includes(product.id) ?? false;
+  const categoryName = catalog.categories.find((item) => item.id === product.category)?.name;
+  const favourite = button(
+    fav ? '♥' : '♡',
+    run(async () => {
+      await refreshAccount();
+      await api('favourite', { id: product.id, enabled: !account.favourites.includes(product.id) });
+      await refreshAccount();
+      render();
+    }),
+    'secondary favourite-button',
+  );
+  favourite.setAttribute('aria-label', fav ? 'Remove favourite' : 'Save favourite');
+  favourite.setAttribute('aria-pressed', String(fav));
   const image = (src, alt) => el('img', { class: 'product-image', src, alt, loading: 'lazy' });
   return el(
     'article',
-    { class: 'card' },
-    product.images?.[0]
-      ? image(product.images[0], product.name)
-      : el(
-          'div',
-          { class: 'product-image fallback', 'aria-hidden': 'true' },
-          product.name.slice(0, 1).toUpperCase(),
-        ),
-    el('h2', {}, product.name),
-    variantPicker(product),
-    product.description || product.images?.length > 1
-      ? el(
-          'details',
-          {},
-          el('summary', {}, 'Product details'),
-          el('p', {}, product.description),
-          product.images?.slice(1).map((url) => image(url, product.name)),
-        )
-      : null,
-    button(
-      fav ? 'Remove favourite' : 'Save favourite',
-      run(async () => {
-        await refreshAccount();
-        await api('favourite', { id: product.id, enabled: !account.favourites.includes(product.id) });
-        await refreshAccount();
-        render();
-      }),
+    { class: 'card catalog-card' },
+    el(
+      'div',
+      { class: 'catalog-media' },
+      product.images?.[0]
+        ? image(product.images[0], product.name)
+        : el(
+            'div',
+            { class: 'product-image fallback', 'aria-hidden': 'true' },
+            product.name.slice(0, 1).toUpperCase(),
+          ),
+      favourite,
+    ),
+    el(
+      'div',
+      { class: 'catalog-card-body' },
+      categoryName ? el('p', { class: 'catalog-category' }, categoryName) : null,
+      el('h2', {}, product.name),
+      variantPicker(product),
+      product.description || product.images?.length > 1
+        ? el(
+            'details',
+            { class: 'catalog-details' },
+            el('summary', {}, 'Product details'),
+            el('p', {}, product.description),
+            product.images?.slice(1).map((url) => image(url, product.name)),
+          )
+        : null,
     ),
   );
 }
@@ -203,6 +224,7 @@ function shop() {
     'aria-label': 'Search groceries',
   });
   const results = el('div', { class: 'grid' });
+  const resultCount = el('p', { class: 'catalog-count', 'aria-live': 'polite' });
   const more = button('Load 20 more', () => {
     limit += 20;
     show();
@@ -228,6 +250,7 @@ function shop() {
     if (sort === 'name') products.sort((a, b) => a.name.localeCompare(b.name));
     if (sort === 'low' || sort === 'high')
       products.sort((a, b) => (from(a) - from(b)) * (sort === 'low' ? 1 : -1));
+    resultCount.textContent = products.length + (products.length === 1 ? ' product' : ' products');
     results.replaceChildren(...products.slice(0, limit).map(productCard));
     if (!products.length)
       results.append(
@@ -338,7 +361,7 @@ function shop() {
     ),
   );
   return [
-    el('div', { class: 'dashboard-heading row between' }, el('h1', {}, 'Groceries'), shortcuts),
+    el('div', { class: 'catalog-toolbar' }, searchBar, shortcuts),
     s.announcement ? el('p', { class: 'store-announcement' }, s.announcement) : null,
     el(
       'div',
@@ -346,13 +369,25 @@ function shop() {
       el(
         'aside',
         { class: 'workspace-sidebar shop-sidebar', 'aria-label': 'Browse and filter' },
+        el('h2', { class: 'category-heading' }, 'Categories'),
         categories,
         filters,
       ),
       el(
         'section',
         { class: 'workspace-content catalog-content', 'aria-label': 'Grocery catalogue' },
-        searchBar,
+        el(
+          'div',
+          { class: 'catalog-heading' },
+          el(
+            'h1',
+            {},
+            onlyFavourites
+              ? 'Favourites'
+              : catalog.categories.find((item) => item.id === category)?.name || 'Groceries',
+          ),
+          resultCount,
+        ),
         results,
         more,
         shopInfo,
