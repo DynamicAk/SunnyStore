@@ -507,12 +507,12 @@ function receipt(order) {
   return el(
     'div',
     { class: 'receipt' },
-    el('h2', {}, settings().name + ' order receipt'),
-    el('p', {}, order.id + ' · ' + orderTime(order.createdAt)),
+    el('h2', { class: 'receipt-heading' }, settings().name + ' order receipt'),
+    el('p', { class: 'order-reference' }, el('span', { class: 'full-order-id' }, order.id), el('span', { class: 'short-order-id' }, '#' + order.id.slice(0, 8)), ' · ' + orderTime(order.createdAt)),
     el('p', {}, order.name + ' · ' + status(order.fulfilment)),
     el(
       'ul',
-      {},
+      { class: 'receipt-lines' },
       order.lines.map((line) =>
         el(
           'li',
@@ -522,15 +522,17 @@ function receipt(order) {
             line.label +
             ' × ' +
             line.quantity +
-            (line.type === 'loose' ? ' g' : '') +
-            ' · ' +
-            money(line.total),
+            (line.type === 'loose' ? ' g' : ''),
+          el('strong', {}, money(line.total)),
         ),
       ),
     ),
-    el('p', {}, 'Subtotal ' + money(order.subtotal) + ' · Delivery ' + money(order.deliveryFee)),
-    el('strong', {}, 'Total ' + money(order.total)),
-    el('p', {}, 'This receipt is not proof of payment.'),
+    el('dl', { class: 'receipt-totals' },
+      el('dt', {}, 'Subtotal'), el('dd', {}, money(order.subtotal)),
+      el('dt', {}, 'Delivery'), el('dd', {}, money(order.deliveryFee)),
+      el('dt', { class: 'receipt-grand' }, 'Total'), el('dd', { class: 'receipt-grand' }, money(order.total))
+    ),
+    el('p', { class: 'receipt-note' }, 'This receipt is not proof of payment.'),
   );
 }
 function orders() {
@@ -599,13 +601,13 @@ function orders() {
           );
         const entry = el(
           'article',
-          { class: 'panel' },
-          el('p', { class: 'pill' }, status(o.status)),
+          { class: 'panel order-card customer-order' },
+          el('p', { class: 'pill order-status', 'data-status': o.status }, status(o.status)),
           o.reason ? el('p', {}, o.reason) : null,
           receipt(o),
           el(
             'div',
-            { class: 'row tools' },
+            { class: 'row tools order-actions' },
             linkWhatsApp(settings().whatsapp, 'Hello Sunny Store, I am contacting you about order ' + o.id),
             button('Print receipt', () => {
               entry.classList.add('print-target');

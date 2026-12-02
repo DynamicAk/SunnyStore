@@ -275,3 +275,82 @@ pre {
     width: 100% !important;
   }
 }
+
+/* Order history and fulfilment */
+.order-card {
+  --order-accent: #2262cb;
+  --order-tint: #edf4ff;
+  overflow-wrap: anywhere;
+  padding: clamp(1rem, 2.8vw, 2rem);
+  border-radius: 1.25rem;
+  box-shadow: 0 5px 18px #1833580a;
+}
+.order-status[data-status='pending'],
+.order-status[data-status='revision'] {
+  --order-accent: #854600;
+  --order-tint: #fff1d5;
+}
+.order-status[data-status='accepted'],
+.order-status[data-status='ready'],
+.order-status[data-status='completed'] {
+  --order-accent: #126142;
+  --order-tint: #e4f6ee;
+}
+.order-status[data-status='cancelled'],
+.order-status[data-status='rejected'] {
+  --order-accent: #9c2529;
+  --order-tint: #fce9eb;
+}
+.order-status {
+  display: inline-flex;
+  color: var(--order-accent);
+  background: var(--order-tint);
+  margin: 0 0 .8rem;
+  padding: .2rem .7rem;
+  font-size: .875rem;
+}
+.receipt-heading { margin: 0 0 .4rem; letter-spacing: -.02em; }
+.order-reference, .receipt-note { color: #475977; font-size: .88rem; }
+.order-reference { margin: .35rem 0; }
+.receipt-note { margin: .8rem 0; }
+.full-order-id { display: none; }
+.receipt-lines { list-style: none; padding: 0; margin: 1rem 0; }
+.receipt-lines > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .8rem;
+  padding: .75rem 0;
+  border-block-end: 1px solid #e3ebf7;
+}
+.receipt-lines strong { flex: none; }
+.receipt-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .4rem 1rem;
+  margin: 0 0 0 auto;
+  max-width: 23rem;
+  align-items: baseline;
+}
+.receipt-totals dd { margin: 0; text-align: right; }
+.receipt-grand { color: #103b87; font-size: 1.12rem; font-weight: 800; }
+.order-actions { border-top: 1px solid #e3ebf7; padding-top: 1rem; margin-top: 1rem; margin-bottom: 0; }
+.staff-order { border-inline-start: 4px solid #83a8e9; }
+.staff-order[data-status='pending'] { border-inline-start-color: #cc831e; }
+.staff-order[data-status='completed'] { border-inline-start-color: #22845e; }
+.staff-order-summary { padding-block: .25rem; color: #18396c; }
+.staff-order details[open] > .staff-order-summary { border-bottom: 1px solid #e3ebf7; padding-bottom: .8rem; }
+.order-revision { background: #f7faff; }
+.order-revision[open] > summary { margin-bottom: .75rem; }
+.staff-decisions { display: flex; gap: .75rem 1.25rem; flex-wrap: wrap; align-items: end; margin-top: 1rem; }
+.staff-decisions > form { flex: 0 1 16rem; }
+.staff-decisions .order-reject button { color: #9c2529; background: #fff; border-color: #e4bfc4; }
+.order-card button:focus-visible, .order-card a:focus-visible, .order-card summary:focus-visible {
+  outline: 3px solid #2468d7;
+  outline-offset: 3px;
+}
+@media print {
+  .order-card { border: 0; box-shadow: none; padding: 0; }
+  .full-order-id { display: inline; }
+  .short-order-id { display: none; }
+}

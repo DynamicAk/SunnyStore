@@ -120,7 +120,7 @@ function orderView(order) {
     },
     el(
       'summary',
-      {},
+      { class: 'staff-order-summary' },
       order.id.slice(0, 8) +
         ' · ' +
         (order.name || 'Deleted customer') +
@@ -160,8 +160,9 @@ function orderView(order) {
         ),
       ),
     ),
-    el('p', {}, 'Products ' + money(order.subtotal) + ' · Delivery ' + money(order.deliveryFee)),
+    el('p', { class: 'order-reference' }, 'Products ' + money(order.subtotal) + ' · Delivery ' + money(order.deliveryFee)),
   );
+  const decisions = el('div', { class: 'staff-decisions' });
   if (order.proposal) details.append(el('p', {}, 'Awaiting confirmation of ' + money(order.proposal.total)));
   if (['pending', 'revision'].includes(order.status)) {
     const revised = order.proposal || order;
@@ -195,7 +196,7 @@ function orderView(order) {
     details.append(
       el(
         'details',
-        { class: 'panel' },
+        { class: 'panel order-revision' },
         el('summary', {}, 'Revise order'),
         form(
           'Send for customer confirmation',
@@ -220,15 +221,17 @@ function orderView(order) {
           field('Reason', input('reason', '', { maxlength: 300 })),
         ),
       ),
-      form(
-        'Reject order',
-        async (data) => save('reject', { id: order.id, reason: data.reason }),
-        field('Reason', input('reason', '', { required: true, maxlength: 300 })),
-      ),
     );
+    const reject = form(
+      'Reject order',
+      async (data) => save('reject', { id: order.id, reason: data.reason }),
+      field('Reason', input('reason', '', { required: true, maxlength: 300 })),
+    );
+    reject.classList.add('order-reject');
+    decisions.append(reject);
   }
   if (order.status === 'pending')
-    details.append(
+    decisions.prepend(
       form(
         'Accept order',
         async (data, node) => save('accept', { id: order.id, radiusVerified: node.elements.radius?.checked }),
@@ -237,6 +240,7 @@ function orderView(order) {
           : null,
       ),
     );
+  if (decisions.children.length) details.append(decisions);
   if (order.cancellationRequested)
     details.append(
       form(
@@ -270,7 +274,7 @@ function orderView(order) {
       );
     }
   }
-  return el('article', { class: 'panel' }, details);
+  return el('article', { class: 'panel order-card staff-order', 'data-status': order.status }, details);
 }
 async function compress(file) {
   if (
