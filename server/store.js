@@ -392,6 +392,44 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       deleted: db.products[record]?.deleted === true,
       variants,
     };
+  } else if (action === 'importProducts') {
+    requireThat(Array.isArray(input.rows) && input.rows.length <= 500, 'Import up to 500 rows at a time');
+    const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const validText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
+    const cents = value => /^\d+(?:\.\d{1,2})?$/.test(String(value ?? '').trim()) ? Math.round(Number(value) * 100) : NaN;
+    const groups = new Map();
+    let discarded = 0, imported = 0;
+    for (const [index, row] of input.rows.entries()) {
+      const r = row || {}, name = String(r.name ?? '').trim(), label = String(r.size ?? '').trim();
+      const categories = items(db.categories).filter(c => normalize(c.name) === normalize(r.category));
+      const category = categories.length === 1 ? categories[0] : null;
+      const type = normalize(r.type), price = cents(r.price), offer = String(r.offer ?? '').trim() ? cents(r.offer) : null;
+      const min = type === 'loose' && String(r.min ?? '').trim() ? Number(r.min) : 1;
+      const description = String(r.description ?? '').trim(), image = String(r.image ?? '').trim();
+      const groupKey = JSON.stringify([category?.id, normalize(name)]);
+      const existing = items(db.products).some(p => p.category === category?.id && normalize(p.name) === normalize(name));
+      const group = groups.get(groupKey);
+      if (!validText(r.name, 100) || !validText(r.size, 70) || !category || existing ||
+          !['loose', 'packaged'].includes(type) || !integer(price, 1) ||
+          (offer !== null && !integer(offer, 1, price)) || !integer(min, 1, 1000000) ||
+          description.length > 1500 || (image && !safeImage(image, cloud)) ||
+          (type === 'loose' && !['1 kg', '1kg', 'kg', 'loose'].includes(normalize(label))) ||
+          (group && (group.variants.length >= 20 || group.variants.some(v => normalize(v.label) === normalize(label) && v.type === type) ||
+            (description && group.description && description !== group.description) ||
+            (image && !group.images.includes(image) && group.images.length >= 3)))) {
+        discarded++; continue;
+      }
+      const product = group || { id: id + '-p' + index, name, category: category.id, description: '', images: [], enabled: true, variants: [] };
+      if (description) product.description = description;
+      if (image && !product.images.includes(image)) product.images.push(image);
+      product.variants.push({ id: id + '-v' + index, label: type === 'loose' ? '1 kg' : label, type, price, offer, min, enabled: true });
+      groups.set(groupKey, product);
+      imported++;
+    }
+    for (const product of groups.values()) {
+      mutate(db, identity, 'product', product, { id, now, cloud });
+    }
+    result = { imported, discarded, products: groups.size };
   } else if (action === 'productState') {
     record = input.id;
     requireThat(

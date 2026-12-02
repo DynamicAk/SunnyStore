@@ -876,3 +876,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .simple-category-list { margin:0; padding:0; list-style:none; }
 .simple-category-list li { padding:.65rem .2rem; border-bottom:1px solid #e5edf8; }
 .simple-category-list li:last-child { border-bottom:0; }
+
+.product-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; margin-bottom:.75rem; }
+.product-action { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.5rem; min-height:90px; color:#1e40af; background:#eaf2ff; border:1px solid #b7d2f8; font-weight:700; }
+.product-action svg { width:30px; height:30px; }
+.product-actions [hidden], .panel[hidden] { display:none; }

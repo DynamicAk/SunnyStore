@@ -83,6 +83,8 @@ function ownerIcon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
   const paths = {
+    plus: ['M12 5v14', 'M5 12h14'],
+    upload: ['M12 16V3', 'M7 8l5-5 5 5', 'M4 16v4h16v-4'],
     refresh: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
     sound: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9a4 4 0 0 1 0 6', 'M19 6a8 8 0 0 1 0 12'],
     mute: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9l6 6', 'M22 9l-6 6'],
@@ -494,14 +496,57 @@ function productEditor(product = {}) {
     button('Add another size', () => addVariant()),
   );
 }
+function parseProductCSV(text) {
+  const records = []; let row = [], cell = '', quoted = false, closed = false, invalid = false;
+  text = text.replace(/^\uFEFF/, '');
+  const finishCell = () => { row.push(cell.trim()); cell = ''; closed = false; };
+  const finishRow = () => { finishCell(); if (row.some(Boolean) || invalid) records.push(invalid ? null : row); row = []; invalid = false; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') { quoted = false; closed = true; }
+      else cell += c;
+    } else if (c === ',') finishCell();
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; finishRow(); }
+    else if (c === '"' && !cell && !closed) quoted = true;
+    else if (closed || c === '"') { if (c.trim()) invalid = true; }
+    else cell += c;
+  }
+  if (quoted) invalid = true;
+  if (cell || row.length || invalid || closed) finishRow();
+  const aliases = { 'product name':'name', product:'name', name:'name', category:'category', type:'type', 'product type':'type', size:'size', 'pack size':'size', 'pack size / selling unit':'size', variant:'size', price:'price', 'price inr':'price', 'offer price':'offer', 'offer inr':'offer', 'minimum weight':'min', 'minimum weight (g)':'min', description:'description', 'image url':'image' };
+  const header = records.shift()?.map(v => aliases[v.toLowerCase()] || '');
+  if (!header || ['name','category','type','size','price'].some(k => !header.includes(k)) || new Set(header.filter(Boolean)).size !== header.filter(Boolean).length) throw Error('CSV requires Product Name, Category, Type, Size and Price columns.');
+  if (!records.length || records.length > 500) throw Error('Choose a CSV with 1 to 500 product rows.');
+  return records.map(r => r && r.length === header.length ? Object.fromEntries(header.map((k,i) => [k,r[i]]).filter(([k]) => k)) : null);
+}
+function productActions() {
+  const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
+  const editor = el('section', { class:'panel stack', hidden:true }, el('h2', {}, 'Add new item'),
+    list(state.categories).length ? productEditor() : el('p', {}, 'Create a category first.'));
+  const importButton = el('button', { type:'button', class:'secondary product-action', onclick:() => picker.click() }, ownerIcon('upload'), 'Import CSV');
+  picker.addEventListener('change', run(async () => {
+    const file = picker.files[0]; picker.value = '';
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name) || file.size > 95000) throw Error('Choose a CSV file smaller than 95 KB.');
+    const rows = parseProductCSV(await file.text());
+    if (!window.confirm('Import ' + rows.length + ' CSV rows? Invalid and duplicate rows will be discarded.')) return;
+    importButton.disabled = true;
+    try {
+      const result = await api('importProducts', { rows });
+      await refresh();
+      window.scrollTo(0,0);
+      notice(result.discarded + ' rows discarded');
+    } finally { importButton.disabled = false; }
+  }));
+  return [el('div', { class:'product-actions' },
+    el('button', { type:'button', class:'secondary product-action', onclick:() => { editor.hidden = !editor.hidden; } }, ownerIcon('plus'), 'Add New Item'), importButton, picker), editor];
+}
 function products() {
   return [
-    panel(
-      'Add product',
-      list(state.categories).length
-        ? el('details', {}, el('summary', {}, 'New product'), productEditor())
-        : el('p', {}, 'Create a category first.'),
-    ),
+    ...productActions(),
+    el('h2', {}, 'List of Products'),
     ...list(state.products).map((p) =>
       el(
         'article',
