@@ -125,7 +125,7 @@ describe('order rules', () => {
     f.apply(owner, 'processDeletion', { uid: 'buyer' });
     expect(f.state().orders[id]).not.toHaveProperty('phone');
     expect(f.state().orders[id].lines).toHaveLength(2);
-    expect(Object.values(f.state().activityLogs).at(-1).action).toBe('processDeletion');
+    expect(f.state()).not.toHaveProperty('activityLogs');
   });
   it('enforces staff and owner permissions', () => {
     const f = fixture();
@@ -134,7 +134,8 @@ describe('order rules', () => {
     f.apply(owner, 'manageAdmin', { uid: 'other', enabled: true });
     expect(() => f.apply(owner, 'manageAdmin', { uid: 'third', enabled: true })).toThrow('slots');
     expect(dashboard(f.state(), admin)).not.toHaveProperty('activityLogs');
-    expect(dashboard(f.state(), owner)).toHaveProperty('activityLogs');
+    expect(dashboard(f.state(), owner)).not.toHaveProperty('activityLogs');
+    expect(f.state()).not.toHaveProperty('activityLogs');
   });
 });
 it('finds Hindi, Hinglish and misspellings and rounds a budget down to a weight step', () => {

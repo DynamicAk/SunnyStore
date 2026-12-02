@@ -74,7 +74,8 @@ export default async (request) => {
         );
         const state = (await db.get()).val() || {};
         requireThat(roleFor(state, identity) === 'owner', 'Owner access required', 403);
-        return json({ version: 1, state });
+        const { activityLogs: legacyActivityLogs, ...backupState } = state;
+        return json({ version: 1, state: backupState });
       }
       return json({ error: 'Unknown request' }, 404);
     }

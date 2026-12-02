@@ -741,27 +741,6 @@ function owner() {
       ),
     ),
     panel(
-      'Activity log',
-      ...list(state.activityLogs)
-        .sort((a, b) => b.at - a.at)
-        .slice(0, 100)
-        .map((entry) =>
-          el(
-            'p',
-            {},
-            orderTime(entry.at) +
-              ' · ' +
-              entry.role +
-              ' ' +
-              entry.actor +
-              ' · ' +
-              entry.action +
-              ' ' +
-              entry.target,
-          ),
-        ),
-    ),
-    panel(
       'Customer deletion requests',
       ...list(state.deletionRequests).map((request) =>
         el(

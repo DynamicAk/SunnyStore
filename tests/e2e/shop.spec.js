@@ -42,7 +42,7 @@ test('mobile guest pickup moves from catalogue to staff acceptance and receipt',
   await openOrders(page);
   await expect(page.getByText('Accepted', { exact: true })).toBeVisible();
 });
-test('delivery revisions require confirmation and owner sees the audit history', async ({
+test('delivery revisions require confirmation and owner tab hides activity logs', async ({
   page,
   context,
 }) => {
@@ -82,8 +82,8 @@ test('delivery revisions require confirmation and owner sees the audit history',
   const owner = await signIn(context, true);
   await owner.getByRole('button', { name: 'Open owner menu' }).click();
   await owner.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Owner', exact: true }).click();
-  await expect(owner.getByRole('heading', { name: 'Activity log' })).toBeVisible();
-  await expect(owner.getByText(/admin admin · revise /)).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Administrators' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Activity log' })).toHaveCount(0);
 });
 test('built storefront reloads catalogue and cart offline', async ({ page, context }) => {
   await page.goto('/');

@@ -60,7 +60,6 @@ const fields = [
   'orderRevisions',
   'inventoryTransactions',
   'dailyAnalytics',
-  'activityLogs',
   'deletionRequests',
   'idempotencyKeys',
   'userRoles',
@@ -131,7 +130,7 @@ export function dashboard(db, identity) {
   return {
     role,
     ...data,
-    ...(role === 'owner' ? selected(db, ['activityLogs', 'deletionRequests', 'userRoles']) : {}),
+    ...(role === 'owner' ? selected(db, ['deletionRequests', 'userRoles']) : {}),
   };
 }
 function quote(db, lines, revision = false) {
@@ -437,7 +436,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       'Invalid Sunny Store backup',
     );
     requireThat(input.confirm === 'RESTORE', 'Enter RESTORE to confirm');
-    for (const field of fields.filter((f) => !['userRoles', 'activityLogs'].includes(f))) {
+    for (const field of fields.filter((f) => f !== 'userRoles')) {
       requireThat(
         backup.state[field] === undefined || Object.getPrototypeOf(backup.state[field]) === Object.prototype,
         'Invalid backup collection',
@@ -544,6 +543,5 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     order.updatedAt = now;
   }
   signal(customerNotice);
-  if (!customer) db.activityLogs[id] = { actor: uid, role, action, target: record || '', at: now };
   return result;
 }
