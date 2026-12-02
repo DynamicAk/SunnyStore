@@ -182,18 +182,6 @@ function quote(db, lines, revision = false) {
   );
   return { lines: result, subtotal: result.reduce((sum, l) => sum + l.total, 0) };
 }
-function ledger(db, order, direction, id, now) {
-  const changes = {};
-  for (const line of order.lines) changes[line.stock] = (changes[line.stock] || 0) + line.units * direction;
-  requireThat(
-    Object.entries(changes).every(([stock, delta]) => integer((db.inventory[stock] || 0) + delta, 0)),
-    'Insufficient inventory or invalid restoration',
-    409,
-  );
-  for (const [stock, delta] of Object.entries(changes))
-    db.inventory[stock] = (db.inventory[stock] || 0) + delta;
-  db.inventoryTransactions[id] = { order: order.id, changes, at: now };
-}
 export function mutate(db, identity, action, input, { id, now, cloud }) {
   db.shopSettings = { ...DEFAULTS, ...db.shopSettings };
   for (const field of fields) db[field] ??= {};
@@ -339,8 +327,11 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   } else if (action === 'category') {
     record = input.id || id;
     const name = clean(input.name, 80);
-    requireThat(key(record) && name && integer(input.position, 0, 9999), 'Invalid category');
-    db.categories[record] = { id: record, name, position: input.position, enabled: input.enabled === true };
+    const previous = db.categories[record];
+    const position = input.position ?? previous?.position ??
+      Math.min(9999, Math.max(-1, ...items(db.categories).map(c => c.position || 0)) + 1);
+    requireThat(key(record) && name && integer(position, 0, 9999), 'Invalid category');
+    db.categories[record] = { id: record, name, position, enabled: input.enabled === undefined ? (previous?.enabled ?? true) : input.enabled === true };
   } else if (action === 'product') {
     record = input.id || id;
     const name = clean(input.name, 100);
@@ -378,14 +369,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       );
       const min = loose ? variant.min || 1 : 1;
       requireThat(integer(min, 1, 1000000), 'Invalid minimum weight');
-      const previous = db.products[record]?.variants?.[variant.id];
-      requireThat(
-        !previous ||
-          (previous.type === variant.type &&
-            previous.shared === shared &&
-            (!shared || previous.grams === grams)),
-        'Use a new variant ID to change stock units',
-      );
       variants[variant.id] = {
         id: variant.id,
         label: clean(variant.label, 70),
@@ -397,12 +380,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
         grams: grams || 1,
         min,
       };
-      const stock = record + ':' + (shared ? 'bulk' : variant.id);
-      if (db.inventory[stock] === undefined) {
-        requireThat(integer(variant.stock, 0), 'Enter initial stock for new variants');
-        db.inventory[stock] = variant.stock;
-        db.inventoryTransactions[id + '_' + variant.id] = { changes: { [stock]: variant.stock }, at: now };
-      }
+
     }
     db.products[record] = {
       id: record,
@@ -478,6 +456,9 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       const proposed = quote(db, input.lines, true),
         deliveryFee = order.fulfilment === 'delivery' ? input.deliveryFee : 0;
       requireThat(integer(deliveryFee, 0, 1000000), 'Invalid delivery charge');
+      const signature = lines => JSON.stringify(lines.map(l => [l.product, l.variant, l.quantity, l.unitPrice]).sort((a, b) => (a[0] + '/' + a[1]).localeCompare(b[0] + '/' + b[1])));
+      requireThat(signature(proposed.lines) !== signature(order.lines) || deliveryFee !== order.deliveryFee,
+        'No order changes. Accept the original order directly.');
       const revision = {
         id,
         ...proposed,
@@ -505,7 +486,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
         order.fulfilment !== 'delivery' || input.radiusVerified === true,
         'Verify delivery is within 10 km',
       );
-      ledger(db, order, -1, id, now);
       order.status = 'accepted';
     } else if (action === 'reject') {
       requireThat(
@@ -532,7 +512,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     } else if (action === 'resolveCancellation') {
       requireThat(order.cancellationRequested && active.includes(order.status), 'No cancellation request');
       if (input.approve === true) {
-        if (input.restoreStock === true) ledger(db, order, 1, id, now);
         order.status = 'cancelled';
       }
       delete order.cancellationRequested;

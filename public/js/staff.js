@@ -276,7 +276,7 @@ function orderView(order) {
                 ...(price ? { unitPrice: paise(price) } : {}),
               };
             });
-            await save('revise', { id: order.id, lines, deliveryFee: paise(data.fee), reason: data.reason });
+            await save('revise', { id: order.id, lines, deliveryFee: paise(data.fee || 0), reason: data.reason });
           },
           listNode,
           button('Add line', () => addLine()),
@@ -310,13 +310,7 @@ function orderView(order) {
     details.append(
       form(
         'Approve cancellation',
-        async (data, node) =>
-          save('resolveCancellation', {
-            id: order.id,
-            approve: true,
-            restoreStock: node.elements.restore.checked,
-          }),
-        el('label', {}, checked('restore', true), 'Restore eligible stock'),
+        async () => save('resolveCancellation', { id: order.id, approve: true }),
       ),
       action('Decline cancellation', 'resolveCancellation', { approve: false }),
     );
@@ -380,7 +374,22 @@ function productEditor(product = {}) {
   const variants = el('div', { class: 'stack' }),
     images = (product.images || []).filter(Boolean);
   const preview = el('div', { class: 'row' }),
-    files = input('uploads', '', { type: 'file', accept: 'image/*', multiple: true });
+    files = input('uploads', '', { type: 'file', accept: 'image/*', multiple: true }),
+    camera = input('camera', '', { type: 'file', accept: 'image/*', capture: 'environment' });
+  const pendingImages = [];
+  const pendingPreview = el('div', { class: 'stack' });
+  function showPending() {
+    pendingPreview.replaceChildren(...pendingImages.map((file, i) =>
+      el('div', { class: 'row between' }, el('span', {}, file.name),
+        button('Remove selected image ' + (i + 1), () => { pendingImages.splice(i, 1); showPending(); }))));
+  }
+  for (const picker of [files, camera]) picker.addEventListener('change', () => {
+    const chosen = [...picker.files];
+    picker.value = '';
+    if (images.length + pendingImages.length + chosen.length > 3) { notice('Use up to three images.'); return; }
+    pendingImages.push(...chosen);
+    showPending();
+  });
   function showImages() {
     preview.replaceChildren(
       ...images.map((url, i) =>
@@ -401,15 +410,19 @@ function productEditor(product = {}) {
     const type = select(
       'type',
       [
-        ['packaged', 'Packaged'],
-        ['loose', 'Loose'],
+        ['packaged', 'Packet product'],
+        ['loose', 'Loose product'],
       ],
       v.type || 'packaged',
     );
+    const minimum = field('Minimum purchase weight (g)', number('min', v.min || 1, { min: 1 }));
+    const updateType = () => { minimum.hidden = type.value !== 'loose'; minimum.querySelector('input').disabled = minimum.hidden; };
+    type.addEventListener('change', updateType);
+    updateType();
     const row = el(
       'fieldset',
       { class: 'stack' },
-      field('Variant label', input('label', v.label, { required: true, maxlength: 70 })),
+      field('Pack size / Weight', input('label', v.label, { required: true, maxlength: 70, placeholder: 'e.g. 500 g, 1 kg, Loose' })),
       field('Type', type),
       field(
         'Price (₹ per package or kilogram)',
@@ -419,14 +432,11 @@ function productEditor(product = {}) {
         'Offer price (₹, optional)',
         number('offer', v.offer == null ? '' : v.offer / 100, { min: 0.01, step: 0.01, required: false }),
       ),
-      field('Minimum loose weight (g)', number('min', v.min || 1, { min: 1 })),
-      field('Package weight for shared stock (g)', number('grams', v.grams || 1, { min: 1 })),
-      field('Initial stock (pieces or grams)', number('stock', 0)),
-      el('label', {}, checked('shared', v.shared), 'Use shared bulk stock'),
+      minimum,
       el('label', {}, checked('enabled', v.enabled !== false), 'Available to customers'),
     );
     row.dataset.variant = v.id || crypto.randomUUID();
-    row.append(button('Remove variant', () => row.remove()));
+    row.append(button('Remove size', () => row.remove()));
     variants.append(row);
   }
   const existing = list(product.variants);
@@ -436,7 +446,7 @@ function productEditor(product = {}) {
   return form(
     'Save product',
     async (data, node) => {
-      const imageFiles = [...files.files];
+      const imageFiles = [...pendingImages];
       if (images.length + imageFiles.length > 3) throw Error('Use up to three images.');
       const lines = [...variants.children].map((row) => {
         const value = (name) => row.querySelector('[name=' + name + ']').value;
@@ -447,10 +457,7 @@ function productEditor(product = {}) {
           price: paise(value('price')),
           offer: value('offer') ? paise(value('offer')) : null,
           type: value('type'),
-          min: Number(value('min')),
-          grams: Number(value('grams')),
-          stock: Number(value('stock')),
-          shared: ticked('shared'),
+          min: value('type') === 'loose' ? Number(value('min')) : 1,
           enabled: ticked('enabled'),
         };
       });
@@ -479,10 +486,12 @@ function productEditor(product = {}) {
     field('Description', textarea('description', product.description || '', { maxlength: 1500 })),
     field('Search keywords', input('keywords', product.keywords, { maxlength: 500 })),
     preview,
-    field('Upload images (up to 3 total)', files),
+    el('div', { class: 'product-image-choices' }, field('Choose image files', files), field('Take photo (camera)', camera)),
+    el('p', { class: 'muted' }, 'Up to three images in total.'),
+    pendingPreview,
     el('label', {}, checked('available', product.enabled !== false), 'Product enabled'),
     variants,
-    button('Add variant', () => addVariant()),
+    button('Add another size', () => addVariant()),
   );
 }
 function products() {
@@ -512,115 +521,12 @@ function products() {
   ];
 }
 function categories() {
-  const editor = (c) =>
-    form(
-      c.id ? 'Save category' : 'Create category',
-      async (data, node) =>
-        save('category', {
-          id: c.id,
-          name: data.name,
-          position: Number(data.position),
-          enabled: node.elements.enabled.checked,
-        }),
-      field('Category name', input('name', c.name, { required: true, maxlength: 80 })),
-      field('Display position', number('position', c.position || 0)),
-      el('label', {}, checked('enabled', c.enabled !== false), 'Enabled'),
-    );
+  const categories = list(state.categories).sort((a, b) => a.position - b.position);
   return [
-    panel('Add category', editor({})),
-    ...list(state.categories)
-      .sort((a, b) => a.position - b.position)
-      .map((c) => panel(c.name, editor(c))),
-  ];
-}
-function inventory() {
-  const rows = el('div', { class: 'stack' });
-  const variants = list(state.products).flatMap((p) =>
-    list(p.variants).map((v) => ({
-      p,
-      v,
-      key: p.id + '/' + v.id,
-      stock: p.id + ':' + (v.shared ? 'bulk' : v.id),
-    })),
-  );
-  function addRow() {
-    const row = el(
-      'fieldset',
-      {},
-      field(
-        'Variant',
-        select(
-          'variant',
-          variants.map(({ p, v, key, stock }) => [
-            key,
-            p.name +
-              ' · ' +
-              v.label +
-              ' · ' +
-              (state.inventory?.[stock] || 0) +
-              (v.shared || v.type === 'loose' ? ' g' : ' pieces'),
-          ]),
-        ),
-      ),
-      field(
-        'Stock operation',
-        select('mode', [
-          ['add', 'Add'],
-          ['reduce', 'Reduce'],
-          ['set', 'Set'],
-        ]),
-      ),
-      field('Stock quantity (optional)', number('quantity', '', { required: false })),
-      field('New price (₹, optional)', number('price', '', { required: false, min: 0.01, step: 0.01 })),
-    );
-    row.append(button('Remove change', () => row.remove()));
-    rows.append(row);
-  }
-  if (variants.length) addRow();
-  return [
-    panel(
-      'Stock and bulk price changes',
-      variants.length
-        ? form(
-            'Apply changes',
-            async () => {
-              const changes = [...rows.children]
-                .map((row) => {
-                  const value = (name) => row.querySelector('[name=' + name + ']').value;
-                  const [product, variant] = value('variant').split('/');
-                  return {
-                    product,
-                    variant,
-                    mode: value('mode'),
-                    ...(value('quantity') ? { quantity: Number(value('quantity')) } : {}),
-                    ...(value('price') ? { price: paise(value('price')) } : {}),
-                  };
-                })
-                .filter((c) => c.quantity !== undefined || c.price !== undefined);
-              await save('bulk', { changes });
-            },
-            rows,
-            button('Add another change', addRow),
-          )
-        : el('p', {}, 'Create a product first.'),
-    ),
-    !ownerPage ? panel(
-      'Stock history',
-      ...list(state.inventoryTransactions)
-        .sort((a, b) => b.at - a.at)
-        .slice(0, 50)
-        .map((entry) =>
-          el(
-            'p',
-            {},
-            orderTime(entry.at) +
-              ' · ' +
-              Object.entries(entry.changes || {})
-                .map(([id, delta]) => id + ' ' + (delta > 0 ? '+' : '') + delta)
-                .join(', '),
-          ),
-        ),
-    ) : null,
+    panel('Add category', form('Add category', async data => save('category', { name: data.name }),
+      field('Category name', input('name', '', { required: true, maxlength: 80 })))),
+    panel('Existing categories', el('ul', { class: 'simple-category-list' },
+      categories.map(c => el('li', {}, c.name)))),
   ];
 }
 function customers() {
@@ -929,17 +835,15 @@ function dashboard() {
   const metric = (label, value) => el('div', { class: 'panel staff-metric' },
     el('span', { class: 'muted' }, label), el('strong', { class: 'metric' }, String(value)));
   const go = (name) => { tab = name; render(); window.scrollTo(0, 0); };
-  const out = list(state.products).filter(p => p.enabled && !p.deleted).filter(p =>
-    list(p.variants).some(v => v.enabled && (state.inventory?.[p.id + ':' + (v.shared ? 'bulk' : v.id)] || 0) <= 0)).length;
   return [
     el('div', { class: 'staff-metrics' },
       metric('Pending orders', orders.filter(o => o.status === 'pending').length),
       metric('Accepted orders', orders.filter(o => o.status === 'accepted').length),
       metric('Completed orders', orders.filter(o => o.status === 'completed').length),
-      metric('Out of stock products', out)),
+      metric('Awaiting confirmation', orders.filter(o => o.status === 'revision').length)),
     el('section', { class: 'panel stack' }, el('h2', {}, 'Quick actions'),
       el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products'), 'primary'),
-        button('Update stock', () => go('Inventory')), button('View orders', () => go('Orders')))),
+        button('View orders', () => go('Orders')))),
     el('h2', {}, 'Recent orders'),
     ...orders.slice(0, 5).map(orderView),
     orders.length ? null : el('p', {}, 'No orders yet.'),
@@ -956,7 +860,6 @@ function render() {
     ],
     Products: products,
     Categories: categories,
-    Inventory: inventory,
     Customers: customers,
     Analytics: analytics,
   };
@@ -989,7 +892,7 @@ function render() {
         el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close owner menu', onclick: () => ownerMenu.close() }, '×')),
       el('section', { class: 'profile-menu-identity' }, el('strong', {}, 'Store owner'), el('p', { class: 'muted' }, 'Manage your shop')),
       el('nav', { class: 'profile-menu-links', 'aria-label': 'Owner options' },
-        ...['Categories', 'Inventory', 'Customers', 'Settings', 'Owner'].map(name =>
+        ...['Categories', 'Customers', 'Settings', 'Owner'].map(name =>
           button(name, () => { ownerMenu.close(); goOwner(name); }, 'profile-menu-item'))),
       button('Sign out', signOutOwner, 'secondary'),
       el('a', { class: 'owner-entry-link', href: '/' }, 'Back to shopping'));

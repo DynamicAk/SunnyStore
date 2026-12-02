@@ -65,7 +65,7 @@ describe('order rules', () => {
       order = f.place();
     expect(f.place()).toEqual(order);
     expect(f.state().orders[order.id].subtotal).toBe(13000);
-    expect(f.state().inventory['rice:bulk']).toBe(10000);
+    expect(f.state().inventory['rice:bulk']).toBeUndefined();
     expect(dashboard(f.state(), { uid: 'other', provider: 'anonymous' }).orders).toEqual([]);
     expect(catalog(f.state()).products[0].variants[0]).not.toHaveProperty('shared');
     expect(catalog(f.state())).not.toHaveProperty('inventory');
@@ -83,27 +83,34 @@ describe('order rules', () => {
     expect(() => f.apply(admin, 'accept', { id })).toThrow('10 km');
     f.apply(admin, 'accept', { id, radiusVerified: true });
     expect(f.state().orders[id].total).toBe(57000);
-    expect(f.state().inventory['rice:bulk']).toBe(3500);
+    expect(f.state().inventory['rice:bulk']).toBeUndefined();
   });
-  it('deducts shared inventory once and restores it once after cancellation', () => {
-    const f = fixture(),
-      { id } = f.place();
+  it('accepts without stock and preserves legacy inventory when cancelling', () => {
+    const f = fixture(), { id } = f.place();
+    f.apply(admin, 'bulk', { changes: [{ product: 'rice', variant: 'bag', mode: 'set', quantity: 0 }] });
+    const before = structuredClone(f.state().inventory);
     f.apply(admin, 'accept', { id });
-    expect(f.state().inventory['rice:bulk']).toBe(8500);
+    expect(f.state().orders[id].status).toBe('accepted');
     expect(() => f.apply(admin, 'accept', { id })).toThrow('pending');
     f.apply(customer, 'cancel', { id });
     f.apply(admin, 'resolveCancellation', { id, approve: true, restoreStock: true });
-    expect(() => f.apply(admin, 'resolveCancellation', { id, approve: true, restoreStock: true })).toThrow(
-      'No cancellation',
-    );
-    expect(f.state().inventory['rice:bulk']).toBe(10000);
+    expect(f.state().inventory).toEqual(before);
+    expect(() => f.apply(admin, 'resolveCancellation', { id, approve: true })).toThrow('No cancellation');
   });
-  it('keeps active zero-stock products orderable and rejects negative stock on acceptance', () => {
+  it('does not require customer approval for an unchanged order', () => {
+    const f = fixture(), { id } = f.place();
+    expect(() => f.apply(owner, 'revise', { id, lines: f.lines, deliveryFee: 0 })).toThrow('No order changes');
+    f.apply(owner, 'accept', { id });
+    expect(f.state().orders[id].status).toBe('accepted');
+  });
+  it('creates products without stock and assigns category position automatically', () => {
     const f = fixture();
-    f.apply(admin, 'bulk', { changes: [{ product: 'rice', variant: 'bag', mode: 'set', quantity: 0 }] });
-    const { id } = f.place();
-    expect(() => f.apply(admin, 'accept', { id })).toThrow('Insufficient');
-    expect(f.state().orders[id].status).toBe('pending');
+    f.apply(owner, 'category', { id: 'snacks', name: 'Snacks' });
+    f.apply(owner, 'product', { id: 'chips', name: 'Chips', category: 'snacks', enabled: true,
+      variants: [{ id: 'small', label: '50 g', type: 'packaged', price: 1000, enabled: true }] });
+    expect(f.state().categories.snacks.position).toBe(2);
+    expect(f.state().products.chips.variants.small.min).toBe(1);
+    expect(f.state().inventory['chips:small']).toBeUndefined();
   });
   it('records completed order value once and supports authorised anonymization', () => {
     const f = fixture(),

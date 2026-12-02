@@ -228,7 +228,7 @@ test('owner entry and mobile navigation work', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Owner menu' })).toBeVisible();
 });
 
-test('owner order controls appear without duplicate overview; stock history hidden', async ({ context }) => {
+test('owner order controls appear without duplicate overview or inventory', async ({ context }) => {
   const page = await signIn(context, true);
   const nav = page.getByRole('navigation', { name: 'Owner mobile navigation' });
   const controls = page.getByRole('group', { name: 'Order controls' });
@@ -244,7 +244,18 @@ test('owner order controls appear without duplicate overview; stock history hidd
   await nav.getByRole('button', { name: 'Analytics', exact: true }).click();
   await expect(controls).toHaveCount(0);
   await nav.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Inventory', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Stock and bulk price changes' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Stock history' })).toHaveCount(0);
+  const menu = page.getByRole('dialog', { name: 'Owner menu' });
+  await expect(menu.getByRole('button', { name: 'Inventory', exact: true })).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Categories', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Existing categories' })).toBeVisible();
+  await expect(page.getByLabel('Display position')).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Products', exact: true }).click();
+  await page.getByText('New product', { exact: true }).click();
+  const editor = page.locator('details[open]').filter({ has: page.getByText('New product', { exact: true }) });
+  await expect(editor.getByLabel('Choose image files')).toBeVisible();
+  await expect(editor.getByLabel('Take photo (camera)')).toHaveAttribute('capture', 'environment');
+  await expect(editor.getByLabel('Minimum purchase weight (g)')).toBeHidden();
+  await editor.getByLabel('Type', { exact: true }).selectOption('loose');
+  await expect(editor.getByLabel('Minimum purchase weight (g)')).toBeVisible();
+  await expect(editor.getByLabel('Initial stock (pieces or grams)')).toHaveCount(0);
 });

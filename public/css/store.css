@@ -868,3 +868,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .owner-icon-action[aria-pressed="true"] { background:#dcfce7; color:#166534; border-color:#86efac; }
 
 .owner-order-controls { justify-content:flex-end; margin:0 0 .45rem; }
+
+/* Simpler catalogue administration. */
+.product-image-choices { display:grid; gap:.6rem; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); }
+.product-image-choices input { width:100%; min-width:0; }
+.field[hidden] { display:none !important; }
+.simple-category-list { margin:0; padding:0; list-style:none; }
+.simple-category-list li { padding:.65rem .2rem; border-bottom:1px solid #e5edf8; }
+.simple-category-list li:last-child { border-bottom:0; }
