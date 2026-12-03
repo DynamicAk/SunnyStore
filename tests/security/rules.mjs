@@ -66,6 +66,19 @@ try {
     },
     inventory: { 'milk:standard': 1 },
   });
+  // Customer writes are scoped and preserve unrelated records.
+  await assert.rejects(apply(primary, identity, 'favourite', { id: 'milk', enabled: true }), /Access denied/);
+  await assert.rejects(apply(primary, buyer, 'favourite', { id: 'missing', enabled: true }), /Unknown product/);
+  await assert.rejects(apply(primary, buyer, 'favourite', { id: '../milk', enabled: true }), /Unknown product/);
+  await assert.rejects(apply(primary, buyer, 'saveProfile', { name: 'Invalid' }), /valid contact/);
+  await apply(primary, buyer, 'saveProfile', { name: 'Emulator customer', phone: '9999999999', consent: true });
+  await apply(primary, buyer, 'favourite', { id: 'milk', enabled: true });
+  assert.equal((await primary.child('favourites/' + localId + '/milk').get()).val(), 'milk');
+  assert.equal((await primary.child('customers/' + localId + '/name').get()).val(), 'Emulator customer');
+  assert.equal((await primary.child('inventory/milk:standard').get()).val(), 1);
+  assert.equal((await primary.child('userRoles/' + identity.uid).get()).val(), 'admin');
+  await apply(primary, buyer, 'favourite', { id: 'milk', enabled: false });
+  assert.equal((await primary.child('favourites/' + localId + '/milk').get()).exists(), false);
   const input = {
     name: 'Emulator customer',
     phone: '9999999999',

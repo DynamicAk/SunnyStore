@@ -64,7 +64,13 @@ export default async (request) => {
         }
         const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
         requireThat(role === 'owner' || role === 'admin', 'Staff access required', 403);
-        return json(dashboard((await db.get()).val() || {}, identity));
+        // Read only dashboard collections, not customer favourites,
+        // idempotency keys, revisions, or other unrelated store data.
+        const parts = ['orders', 'customers', 'categories', 'products', 'inventory',
+          'inventoryTransactions', 'dailyAnalytics', 'shopSettings', 'userRoles'];
+        if (role === 'owner') parts.push('deletionRequests');
+        const snapshots = await Promise.all(parts.map(part => db.child(part).get()));
+        return json(dashboard(Object.fromEntries(parts.map((part, i) => [part, snapshots[i].val()])), identity));
       }
       if (action === 'backup') {
         requireThat(
