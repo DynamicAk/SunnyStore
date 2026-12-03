@@ -20,6 +20,24 @@ import {
 const root = document.querySelector('#app'),
   ownerPage = location.pathname.startsWith('/owner');
 let unsubscribe;
+let pages = {}, viewGeneration = 0;
+const pagedTab = () => ({ Orders:'orders', Products:'products' })[tab];
+const activeOrder = o => ['pending','revision','accepted','preparing','ready','out_for_delivery'].includes(o.status);
+async function fetchPage(kind, cursor = null, append = false) {
+  const generation = viewGeneration;
+  const result = await api('staffPage?kind=' + kind + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+  if (generation !== viewGeneration) return;
+  const previous = append ? pages[kind]?.rows || [] : [];
+  pages[kind] = { rows: [...new Map([...previous, ...result.rows].map(r => [r.id,r])).values()], next: result.next };
+}
+function morePage(kind) {
+  const p = pages[kind];
+  return p?.next ? button('Load more', run(async () => { await fetchPage(kind,p.next,true); render(); })) : null;
+}
+function goTab(name) {
+  tab = name; viewGeneration++; render(); window.scrollTo(0,0);
+  if (['Orders','Products','Customers','Owner'].includes(name)) void refresh().catch(e => notice(e.message));
+}
 let state,
   session,
   tab = 'Dashboard',
@@ -44,7 +62,9 @@ function form(label, submit, ...fields) {
   return node;
 }
 async function refresh(renderNow = true) {
-  const next = await api('dashboard');
+  const generation = viewGeneration;
+  const next = await api('dashboard' + (['Customers','Owner'].includes(tab) ? '?full=1' : ''));
+  if (generation !== viewGeneration) return;
   if (ownerPage && next.role !== 'owner') throw Error('Owner access required.');
   const newOrders = list(next.orders).filter((o) => !known.has(o.id) && o.status === 'pending');
   if (state && newOrders.length && audio && (!ownerPage || ownerSoundEnabled)) {
@@ -58,6 +78,8 @@ async function refresh(renderNow = true) {
   }
   known = new Set(list(next.orders).map((o) => o.id));
   state = next;
+  if (renderNow && pagedTab()) await fetchPage(pagedTab());
+  if (generation !== viewGeneration) return;
   if (renderNow) render();
   else updateCounts();
   if (!unsubscribe && session.watch) unsubscribe = await session.watch('staff', () => void syncStaff());
@@ -547,7 +569,7 @@ function products() {
   return [
     ...productActions(),
     el('h2', {}, 'List of Products'),
-    ...list(state.products).map((p) =>
+    ...((pages.products?.rows) || []).map((p) =>
       el(
         'article',
         { class: 'panel' },
@@ -563,6 +585,8 @@ function products() {
         ),
       ),
     ),
+    !pages.products ? el('p', { class:'muted' }, 'Loading products…') : null,
+    morePage('products'),
   ];
 }
 function categories() {
@@ -879,12 +903,12 @@ function dashboard() {
   const orders = overview();
   const metric = (label, value) => el('div', { class: 'panel staff-metric' },
     el('span', { class: 'muted' }, label), el('strong', { class: 'metric' }, String(value)));
-  const go = (name) => { tab = name; render(); window.scrollTo(0, 0); };
+  const go = goTab;
   return [
     el('div', { class: 'staff-metrics' },
       metric('Pending orders', orders.filter(o => o.status === 'pending').length),
       metric('Accepted orders', orders.filter(o => o.status === 'accepted').length),
-      metric('Completed orders', orders.filter(o => o.status === 'completed').length),
+      metric('Completed orders', Object.values(state.dailyAnalytics || {}).reduce((sum,d) => sum + (d.count || 0),0)),
       metric('Awaiting confirmation', orders.filter(o => o.status === 'revision').length)),
     el('section', { class: 'panel stack' }, el('h2', {}, 'Quick actions'),
       el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products'), 'primary'),
@@ -900,8 +924,12 @@ function render() {
     Dashboard: dashboard,
     Orders: () => [
       el('h2', {}, 'Orders'),
-      ...overview().map(orderView),
-      overview().length ? null : el('p', {}, 'No orders yet.'),
+      ...overview().filter(activeOrder).map(orderView),
+      el('h2', {}, 'Order history'),
+      ...(pages.orders?.rows || []).filter(o => !activeOrder(o)).map(orderView),
+      !pages.orders ? el('p', { class:'muted' }, 'Loading order history…') : null,
+      morePage('orders'),
+      pages.orders && !overview().length && !pages.orders.rows.length ? el('p', {}, 'No orders yet.') : null,
     ],
     Products: products,
     Categories: categories,
@@ -912,12 +940,13 @@ function render() {
     tabs.Settings = settings;
     tabs.Owner = owner;
   }
-  const goOwner = (name) => { tab = name; render(); window.scrollTo(0, 0); };
+  const goOwner = goTab;
   const signOutOwner = run(async () => {
     unsubscribe?.();
     unsubscribe = undefined;
     await session.signOut();
     state = undefined;
+    pages = {}; viewGeneration++;
     known.clear();
     openedOrder = undefined;
     tab = 'Dashboard';
@@ -959,6 +988,7 @@ function render() {
           unsubscribe = undefined;
           await session.signOut();
           state = undefined;
+    pages = {}; viewGeneration++;
           tab = 'Dashboard';
           if (ownerPage) { localStorage.removeItem('sunny.onboardedV2'); location.assign('/'); }
           else signIn();
@@ -977,10 +1007,7 @@ function render() {
           Object.keys(tabs).map((name) =>
             button(
               name,
-              () => {
-                tab = name;
-                render();
-              },
+              () => goTab(name),
               tab === name ? 'primary' : 'secondary',
             ),
           ),

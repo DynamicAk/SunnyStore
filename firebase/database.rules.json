@@ -12,6 +12,12 @@
             ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'anonymous'"
           }
         }
+      },
+      "orders": {
+        ".indexOn": [
+          "status",
+          "createdAt"
+        ]
       }
     }
   }

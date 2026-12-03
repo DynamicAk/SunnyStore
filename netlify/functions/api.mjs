@@ -23,7 +23,8 @@ function services() {
 }
 export default async (request) => {
   try {
-    const action = new URL(request.url).pathname.split('/').filter(Boolean).at(-1);
+    const url = new URL(request.url);
+    const action = url.pathname.split('/').filter(Boolean).at(-1);
     if (request.method === 'GET' && action === 'config')
       return json({ firebase: JSON.parse(env.FIREBASE_WEB_CONFIG) });
     const { db, auth } = services();
@@ -46,6 +47,36 @@ export default async (request) => {
       return json({ error: 'Sign in again to continue.' }, 401);
     }
     if (request.method === 'GET') {
+      if (action === 'staffPage') {
+        const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
+        requireThat(role === 'owner' || role === 'admin', 'Staff access required', 403);
+        const kind = url.searchParams.get('kind'), cursor = url.searchParams.get('cursor');
+        requireThat(['orders','products'].includes(kind), 'Unknown page');
+        const size = kind === 'orders' ? 20 : 30;
+        let query = db.child(kind);
+        if (kind === 'orders') {
+          query = query.orderByChild('createdAt');
+          if (cursor) {
+            const [time, key] = cursor.split(':');
+            requireThat(/^\d+$/.test(time) && /^[a-zA-Z0-9_-]{1,128}$/.test(key), 'Invalid cursor');
+            query = query.endBefore(Number(time), key);
+          }
+          query = query.limitToLast(size + 1);
+        } else {
+          query = query.orderByKey();
+          if (cursor) {
+            requireThat(/^[a-zA-Z0-9_-]{1,128}$/.test(cursor), 'Invalid cursor');
+            query = query.startAfter(cursor);
+          }
+          query = query.limitToFirst(size + 1);
+        }
+        const snap = await query.get(), rows = [];
+        snap.forEach(child => { rows.push({ key: child.key, value: child.val() }); });
+        if (kind === 'orders') rows.reverse();
+        const more = rows.length > size;
+        const page = rows.slice(0, size), last = page.at(-1);
+        return json({ rows: page.map(r => r.value), next: more ? (kind === 'orders' ? last.value.createdAt + ':' + last.key : last.key) : null });
+      }
       if (action === 'dashboard') {
         if (identity.provider === 'anonymous') {
           const index = await db.child('customerOrders/' + identity.uid).get();
@@ -66,11 +97,23 @@ export default async (request) => {
         requireThat(role === 'owner' || role === 'admin', 'Staff access required', 403);
         // Read only dashboard collections, not customer favourites,
         // idempotency keys, revisions, or other unrelated store data.
-        const parts = ['orders', 'customers', 'categories', 'products', 'inventory',
-          'inventoryTransactions', 'dailyAnalytics', 'shopSettings', 'userRoles'];
+        const full = url.searchParams.get('full') === '1';
+        const parts = ['categories', 'dailyAnalytics', 'shopSettings', 'userRoles'];
+        if (full) parts.push('orders', 'customers', 'products', 'inventory', 'inventoryTransactions');
         if (role === 'owner') parts.push('deletionRequests');
         const snapshots = await Promise.all(parts.map(part => db.child(part).get()));
-        return json(dashboard(Object.fromEntries(parts.map((part, i) => [part, snapshots[i].val()])), identity));
+        const data = Object.fromEntries(parts.map((part, i) => [part, snapshots[i].val()]));
+        if (!full) {
+          const activeStatuses = ['pending','revision','accepted','preparing','ready','out_for_delivery'];
+          const orders = await Promise.all([
+            ...activeStatuses.map(status => db.child('orders').orderByChild('status').equalTo(status).get()),
+            db.child('orders').orderByChild('createdAt').limitToLast(5).get(),
+          ]);
+          data.orders = Object.assign({}, ...orders.map(s => s.val() || {}));
+          if (Object.values(data.orders).some(o => ['pending','revision'].includes(o.status)))
+            data.products = (await db.child('products').get()).val();
+        }
+        return json(dashboard(data, identity));
       }
       if (action === 'backup') {
         requireThat(
