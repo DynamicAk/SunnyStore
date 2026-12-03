@@ -24,7 +24,9 @@ let catalog = readLocal('sunny.catalog', {
     settings: { name: 'Sunny Store', rounding: 5 },
   }),
   cart = readLocal('sunny.cart', []);
-let watching = false;
+let watching = false, accountRequest, customerRequest, favouriteVersion = 0;
+const pendingFavourites = new Map();
+const isFavourite = id => pendingFavourites.get(id)?.desired ?? account?.favourites?.includes(id) ?? false;
 let page = readLocal('sunny.onboardedV2', false) ? 'shop' : 'welcome',
   query = '',
   category = '',
@@ -49,21 +51,82 @@ function saveCart() {
   localStorage.removeItem('sunny.orderKey');
 }
 async function customer() {
-  const session = await authSession();
-  await session.customer();
+  if (!customerRequest) customerRequest = (async () => {
+    const session = await authSession();
+    await session.customer();
+  })().finally(() => { customerRequest = undefined; });
+  return customerRequest;
 }
 async function refreshAccount() {
-  await customer();
-  account = await api('dashboard');
-  const session = await authSession();
-  if (!watching && session.watch) {
-    watching = true;
-    void session
-      .watch('customer', () => void syncOrders())
-      .catch(() => {
-        watching = false;
-      });
+  if (accountRequest) return accountRequest;
+  const version = favouriteVersion;
+  accountRequest = (async () => {
+    await customer();
+    const next = await api('dashboard');
+    if (version !== favouriteVersion && account) next.favourites = account.favourites;
+    account = next;
+    const session = await authSession();
+    if (!watching && session.watch) {
+      watching = true;
+      void session.watch('customer', () => void syncOrders()).catch(() => { watching = false; });
+    }
+  })().finally(() => { accountRequest = undefined; });
+  return accountRequest;
+}
+function loadAccountView() {
+  void refreshAccount().then(refreshViewSafely).catch(() => {
+    if (!account && (page === 'orders' || page === 'profile' || (page === 'shop' && onlyFavourites)))
+      notice('Could not load your account. Please reconnect and try again.');
+  });
+}
+function openAccountView(view) {
+  navigate(view);
+  loadAccountView();
+}
+function openFavourites() {
+  onlyFavourites = true; category = ''; query = ''; limit = 20;
+  openAccountView('shop');
+}
+function paintFavourite(id) {
+  for (const node of root.querySelectorAll('[data-favourite-id]')) {
+    if (node.dataset.favouriteId !== id) continue;
+    const fav = isFavourite(id);
+    node.textContent = fav ? '♥' : '♡';
+    node.setAttribute('aria-label', fav ? 'Remove favourite' : 'Save favourite');
+    node.setAttribute('aria-pressed', String(fav));
   }
+}
+function toggleFavourite(id) {
+  const existing = pendingFavourites.get(id);
+  if (existing) {
+    existing.desired = !existing.desired;
+    paintFavourite(id);
+    return;
+  }
+  const task = { desired: !isFavourite(id) };
+  pendingFavourites.set(id, task);
+  paintFavourite(id);
+  void (async () => {
+    try {
+      if (!account) await refreshAccount();
+      let saved = account.favourites?.includes(id) ?? false;
+      while (saved !== task.desired) {
+        const desired = task.desired;
+        await api('favourite', { id, enabled: desired });
+        favouriteVersion++;
+        const favourites = new Set(account.favourites || []);
+        if (desired) favourites.add(id); else favourites.delete(id);
+        account.favourites = [...favourites];
+        saved = desired;
+      }
+    } catch {
+      notice('Could not save favourite. Please try again.');
+    } finally {
+      pendingFavourites.delete(id);
+      paintFavourite(id);
+      if (page === 'shop' && onlyFavourites) refreshViewSafely();
+    }
+  })();
 }
 function navigate(view) {
   page = view;
@@ -200,18 +263,14 @@ function variantPicker(product) {
   return form;
 }
 function productCard(product) {
-  const fav = account?.favourites?.includes(product.id) ?? false;
+  const fav = isFavourite(product.id);
   const categoryName = catalog.categories.find((item) => item.id === product.category)?.name;
   const favourite = button(
     fav ? '♥' : '♡',
-    run(async () => {
-      await refreshAccount();
-      await api('favourite', { id: product.id, enabled: !account.favourites.includes(product.id) });
-      await refreshAccount();
-      render();
-    }),
+    () => toggleFavourite(product.id),
     'secondary favourite-button',
   );
+  favourite.dataset.favouriteId = product.id;
   favourite.setAttribute('aria-label', fav ? 'Remove favourite' : 'Save favourite');
   favourite.setAttribute('aria-pressed', String(fav));
   const image = (src, alt) => el('img', { class: 'product-image', src, alt, loading: 'lazy' });
@@ -278,7 +337,7 @@ function shop() {
     const products = catalog.products.filter(
       (p) =>
         (!category || p.category === category) &&
-        (!onlyFavourites || account?.favourites.includes(p.id)) &&
+        (!onlyFavourites || isFavourite(p.id)) &&
         matches(p, query),
     );
     const from = (p) => Math.min(...p.variants.map(price));
@@ -289,7 +348,7 @@ function shop() {
     results.replaceChildren(...products.slice(0, limit).map(productCard));
     if (!products.length)
       results.append(
-        el('p', { class: 'muted' }, loading && !loaded ? 'Loading groceries…' : 'No matching groceries.'),
+        el('p', { class: 'muted' }, onlyFavourites && !account ? 'Loading favourites…' : loading && !loaded ? 'Loading groceries…' : 'No matching groceries.'),
       );
     more.hidden = products.length <= limit;
   }
@@ -346,11 +405,7 @@ function shop() {
     { class: 'catalog-filters' },
     button(
       onlyFavourites ? 'Show all products' : 'Favourites',
-      run(async () => {
-        if (!account) await refreshAccount();
-        onlyFavourites = !onlyFavourites;
-        render();
-      }),
+      () => { onlyFavourites = !onlyFavourites; render(); if (onlyFavourites) loadAccountView(); },
     ),
   );
   const categories = el(
@@ -374,10 +429,7 @@ function shop() {
     button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary'),
     button(
       'My orders' + (account?.orders?.some(active) ? ' · Active' : ''),
-      run(async () => {
-        await refreshAccount();
-        navigate('orders');
-      }),
+      () => openAccountView('orders'),
     ),
   );
   return [
@@ -721,7 +773,7 @@ function orders() {
         );
         return entry;
       }),
-    !orders.length ? el('section', { class: 'panel orders-empty' },
+    !account ? el('p', { class: 'muted' }, 'Loading orders…') : !orders.length ? el('section', { class: 'panel orders-empty' },
       el('div', { class: 'orders-empty-symbol', 'aria-hidden': 'true' }, '▤'),
       el('h2', {}, 'No orders yet'),
       el('p', { class: 'muted' }, 'Your grocery orders will appear here after checkout.'),
@@ -731,6 +783,7 @@ function orders() {
 function finishWelcome() {
   localStorage.setItem('sunny.onboardedV2', 'true');
   navigate('shop');
+  loadAccountView();
 }
 function detailsForm(onSaved) {
   const profile = account?.profile || {};
@@ -792,7 +845,7 @@ function openProfileMenu() {
   const menuAction = (label, symbol, action) => el('button', {
     type: 'button', class: 'profile-menu-item', onclick: run(async () => { closeProfileMenu(); await action(); })
   }, el('span', { class: 'profile-menu-symbol', 'aria-hidden': 'true' }, symbol), el('span', {}, label), el('span', { 'aria-hidden': 'true' }, '›'));
-  const accountPage = async (view) => { await refreshAccount(); navigate(view); };
+  const accountPage = view => openAccountView(view);
   const faqContent = el('div', { class: 'profile-faq-content', 'aria-live': 'polite' });
   const faqSection = el('details', { class: 'profile-faq', ontoggle: async (event) => {
     if (!event.currentTarget.open || faqContent.dataset.loaded) return;
@@ -815,7 +868,7 @@ function openProfileMenu() {
       menuAction('My profile', '◉', () => accountPage('profile')),
       menuAction('Edit personal details', '✎', async () => { await refreshAccount(); navigate('details'); }),
       menuAction('My orders', '▤', () => accountPage('orders')),
-      menuAction('My favourites', '♡', async () => { await refreshAccount(); onlyFavourites = true; category = ''; query = ''; navigate('shop'); }),
+      menuAction('My favourites', '♡', openFavourites),
       menuAction('Shopping cart', '▣', () => navigate('cart'))),
     faqSection,
     el('section', { class: 'profile-contact stack' },
@@ -862,7 +915,7 @@ function profileView() {
       p.phone ? el('p', {}, 'Mobile: ' + p.phone) : null,
       p.address ? el('p', {}, 'Saved address: ' + p.address) : null,
       button('Edit personal details', () => navigate('details')),
-      button('My orders', run(async () => { await refreshAccount(); navigate('orders'); }), 'primary'),
+      button('My orders', () => openAccountView('orders'), 'primary'),
       button('Browse groceries', () => { onlyFavourites = false; navigate('shop'); })),
   ];
 }
@@ -873,8 +926,8 @@ function customerNav() {
   }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, symbol), label);
   return el('nav', { class: 'customer-mobile-nav', 'aria-label': 'Mobile customer navigation' },
     item('Home', '⌂', page === 'shop' && !onlyFavourites, () => { onlyFavourites = false; category = ''; query = ''; navigate('shop'); }),
-    item('Favourites', '♡', page === 'shop' && onlyFavourites, run(async () => { await refreshAccount(); onlyFavourites = true; category = ''; query = ''; navigate('shop'); })),
-    item('Orders', '▤', page === 'orders', run(async () => { await refreshAccount(); navigate('orders'); })),
+    item('Favourites', '♡', page === 'shop' && onlyFavourites, openFavourites),
+    item('Orders', '▤', page === 'orders', () => openAccountView('orders')),
     item('Profile', '◉', page === 'profile', openProfileMenu)
   );
 }
@@ -913,6 +966,7 @@ function refreshViewSafely() {
 }
 loading = true;
 render();
+if (page === 'shop') loadAccountView();
 void refreshCatalog()
   .catch(() => notice('Showing saved groceries. Reconnect for current prices and checkout.'))
   .finally(() => {
@@ -924,10 +978,10 @@ if ('serviceWorker' in navigator)
 async function syncOrders() {
   if (!account || !navigator.onLine || document.hidden || !['shop', 'orders'].includes(page)) return;
   try {
-    const next = await api('dashboard');
-    const changed = JSON.stringify(next.orders) !== JSON.stringify(account.orders);
-    account = next;
-    if (changed && (page === 'orders' || document.activeElement === document.body)) render();
+    const previous = JSON.stringify([account.orders, account.favourites]);
+    await refreshAccount();
+    const changed = previous !== JSON.stringify([account.orders, account.favourites]);
+    if (changed) refreshViewSafely();
   } catch {
     /* The last successfully loaded order history remains visible. */
   }
