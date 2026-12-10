@@ -7,6 +7,25 @@ import { transact } from '../../server/firebase-store.js';
 const env = process.env;
 const json = (data, status = 200, cache = 'no-store') =>
   Response.json(data, { status, headers: { 'Cache-Control': cache } });
+// Log only fixed diagnostic categories, never raw messages, tokens or configuration.
+function diagnostic(stage, operation, error) {
+  const message = String(error?.message || '');
+  const code = String(error?.code || '');
+  const combined = code + ' ' + message;
+  let reason = 'unclassified';
+  let requiredIndex;
+  if (/index not defined|index.*required|no index|indexOn/i.test(combined)) {
+    reason = 'missing-database-index';
+    requiredIndex = /createdAt/i.test(message) ? 'createdAt' : /status/i.test(message) ? 'status' : undefined;
+  } else if (/permission.denied|insufficient.permission|forbidden|not authorized|403/i.test(combined)) reason = 'permission-denied';
+  else if (/invalid.grant|invalid.credential|private.key|service.account|credential|PEM|DECODER/i.test(combined)) reason = 'firebase-credential';
+  else if (/database.?url|database.*not found|invalid.*url/i.test(combined)) reason = 'database-configuration';
+  else if (/expired|revoked|invalid.id.token|argument.error/i.test(combined)) reason = 'authentication-token';
+  else if (/timeout|timed out|network|ECONN|ENOTFOUND|unavailable/i.test(combined)) reason = 'connection';
+  else if (error instanceof SyntaxError) reason = 'invalid-json';
+  else if (error instanceof TypeError) reason = 'type-error';
+  console.error('Sunny Store request failed', JSON.stringify({stage, operation, reason, ...(requiredIndex ? {requiredIndex} : {})}));
+}
 function services() {
   const app =
     getApps()[0] ||
@@ -22,12 +41,17 @@ function services() {
   return { db: getDatabase(app).ref('store'), auth: getAuth(app) };
 }
 export default async (request) => {
+  let stage = 'request', operation = 'unknown';
   try {
     const url = new URL(request.url);
     const action = url.pathname.split('/').filter(Boolean).at(-1);
+    operation = ['config','catalog','dashboard','staffPage','backup','upload','manageAdmin'].includes(action) ? action : 'other';
+    stage = 'web-config';
     if (request.method === 'GET' && action === 'config')
       return json({ firebase: JSON.parse(env.FIREBASE_WEB_CONFIG) });
+    stage = 'firebase-initialization';
     const { db, auth } = services();
+    stage = 'database-catalog';
     if (request.method === 'GET' && action === 'catalog') {
       const parts = ['products', 'categories', 'shopSettings'];
       const values = await Promise.all(parts.map((p) => db.child(p).get()));
@@ -37,15 +61,18 @@ export default async (request) => {
         'public, max-age=20',
       );
     }
+    stage = 'token-verification';
     let identity;
     try {
       const authorization = request.headers.get('Authorization');
       requireThat(authorization?.startsWith('Bearer '), 'Sign in again to continue.', 401);
       const token = await auth.verifyIdToken(authorization.slice(7), true);
       identity = { uid: token.uid, provider: token.firebase.sign_in_provider };
-    } catch {
+    } catch (error) {
+      if (!error.status) diagnostic(stage, operation, error);
       return json({ error: 'Sign in again to continue.' }, 401);
     }
+    stage = 'database-read';
     if (request.method === 'GET') {
       if (action === 'staffPage') {
         const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
@@ -93,8 +120,10 @@ export default async (request) => {
             favourites: Object.values(favourites.val() || {}),
           });
         }
+        stage = 'dashboard-role-read';
         const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
         requireThat(role === 'owner' || role === 'admin', 'Staff access required', 403);
+        stage = 'dashboard-collections';
         // Read only dashboard collections, not customer favourites,
         // idempotency keys, revisions, or other unrelated store data.
         const full = url.searchParams.get('full') === '1';
@@ -104,15 +133,18 @@ export default async (request) => {
         const snapshots = await Promise.all(parts.map(part => db.child(part).get()));
         const data = Object.fromEntries(parts.map((part, i) => [part, snapshots[i].val()]));
         if (!full) {
+          stage = 'dashboard-order-index-queries';
           const activeStatuses = ['pending','revision','accepted','preparing','ready','out_for_delivery'];
           const orders = await Promise.all([
             ...activeStatuses.map(status => db.child('orders').orderByChild('status').equalTo(status).get()),
             db.child('orders').orderByChild('createdAt').limitToLast(5).get(),
           ]);
           data.orders = Object.assign({}, ...orders.map(s => s.val() || {}));
+          stage = 'dashboard-product-read';
           if (Object.values(data.orders).some(o => ['pending','revision'].includes(o.status)))
             data.products = (await db.child('products').get()).val();
         }
+        stage = 'dashboard-render';
         return json(dashboard(data, identity));
       }
       if (action === 'backup') {
@@ -128,6 +160,7 @@ export default async (request) => {
       }
       return json({ error: 'Unknown request' }, 404);
     }
+    stage = 'mutation';
     requireThat(request.method === 'POST', 'Method not allowed', 405);
     const raw = await request.text();
     requireThat(raw.length <= (action === 'restore' ? 3500000 : 100000), 'Request is too large', 413);
@@ -174,8 +207,7 @@ export default async (request) => {
     }
     return json(await transact(db, identity, action, input, { id, now, cloud }));
   } catch (error) {
-    if (!error.status && !(error instanceof SyntaxError))
-      console.error('Sunny Store request failed', error.code || error.name);
+    if (!error.status) diagnostic(stage, operation, error);
     return json(
       {
         error: error.status
