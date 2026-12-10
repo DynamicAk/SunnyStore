@@ -3,6 +3,7 @@ import { resolve, join } from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 export default defineConfig({
+  define: { 'import.meta.env.VITE_SUNNY_DEMO': JSON.stringify(process.env.NETLIFY === 'true' && process.env.BRANCH === 'develop' && ['branch-deploy','deploy-preview'].includes(process.env.CONTEXT) ? 'true' : 'false') },
   root: 'public',
   publicDir: 'static',
   plugins: [

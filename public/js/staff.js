@@ -147,6 +147,10 @@ function ownerOrderControls() {
 }
 function signIn() {
   root.dataset.staffView = 'signin';
+  if (session.preview) {
+    root.replaceChildren(panel('Development demo — mock data only', button(ownerPage ? 'Enter owner demo' : 'Enter admin demo', run(async () => { await session.signIn(ownerPage ? 'owner@demo.invalid' : 'admin@demo.invalid', ''); await refresh(); }), 'primary')));
+    return;
+  }
   if (ownerPage) {
     root.replaceChildren(el('section', { class: 'panel stack welcome-screen owner-welcome' },
       el('img', { src: '/icons/sunny-192.png', alt: '', width: 80, height: 80 }),
@@ -1051,6 +1055,7 @@ function render() {
 async function start() {
   try {
     session = await authSession();
+    if (session.preview) { const banner = el('p', {class:'panel', role:'status'}, 'DEVELOPMENT DEMO — mock data only'); root.before(banner); }
     if (session.user() && !session.user().isAnonymous) await refresh();
     else signIn();
   } catch (error) {
