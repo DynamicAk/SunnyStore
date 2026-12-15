@@ -186,13 +186,11 @@ function orderView(order) {
     el(
       'summary',
       { class: 'staff-order-summary' },
-      order.id.slice(0, 8) +
-        ' · ' +
-        (order.name || 'Deleted customer') +
-        ' · ' +
-        status(order.status) +
-        ' · ' +
-        money(order.total),
+      el('span', { class: 'order-summary-name' }, order.name || 'Deleted customer'),
+      ' · ',
+      el('span', { class: 'order-summary-status', 'data-status': order.status }, status(order.status)),
+      ' · ',
+      el('span', { class: 'order-summary-amount' }, money(order.total)),
     ),
   );
   details.append(
@@ -877,7 +875,6 @@ function render() {
   const tabs = {
     Dashboard: dashboard,
     Orders: () => [
-      el('h2', {}, 'Orders'),
       ...overview().filter(activeOrder).map(orderView),
       el('h2', {}, 'Order history'),
       ...(pages.orders?.rows || []).filter(o => !activeOrder(o)).map(orderView),
