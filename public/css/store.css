@@ -1160,3 +1160,50 @@ button { font-weight:600; }
 #app :is(input,textarea,select), .owner-interface :is(input,textarea,select) { text-transform:none; }
 #app .product-name-link { font-family:Inter,system-ui,sans-serif; font-weight:600; }
 #app .catalog-price strong { font-weight:700; }
+
+
+/* Mobile customer layout: persistent top navigation and bottom branding.
+   Keep the bottom-right hosting badge away from navigation and profile controls. */
+@media screen and (max-width:849px) {
+  body:has(.customer-mobile-nav) {
+    padding-top:calc(60px + env(safe-area-inset-top,0px));
+  }
+  body:has(.customer-mobile-nav) > header {
+    position:fixed;
+    inset:auto 0 0;
+    z-index:28;
+    border-bottom:0;
+    border-top:1px solid #dce6f5;
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  body:has(.customer-mobile-nav) > header .top {
+    min-height:52px;
+    flex-wrap:nowrap;
+    justify-content:flex-start;
+    gap:.4rem;
+  }
+  body:has(.customer-mobile-nav) > header .profile-toggle {
+    order:-1;
+    width:40px;
+    height:40px;
+  }
+  body:has(.customer-mobile-nav) > header .brand {
+    font-size:1.05rem;
+    white-space:nowrap;
+  }
+  .customer-mobile-nav {
+    top:0;
+    bottom:auto;
+    padding:calc(.25rem + env(safe-area-inset-top,0px)) .3rem .25rem;
+    border-top:0;
+    border-bottom:1px solid #dce6f5;
+    box-shadow:0 4px 15px #173f7c0a;
+  }
+  html:has(.customer-mobile-nav) {
+    scroll-padding-top:calc(64px + env(safe-area-inset-top,0px));
+  }
+  body:has(.customer-mobile-nav) .shop-shortcuts,
+  body:has(.customer-mobile-nav) #app[data-view="product"] .detail-cart-bar {
+    bottom:calc(60px + env(safe-area-inset-bottom,0px));
+  }
+}
