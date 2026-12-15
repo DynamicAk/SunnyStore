@@ -198,7 +198,7 @@ function variantPicker(product) {
       v.id,
       (v.label ?? '') + ' · ' + money(price(v)) + (v.type === 'loose' ? ' / kg' : ''),
     ]),
-    first.id,
+    page === 'product' && product.variants.some(v => v.id === detailVariantId) ? detailVariantId : first.id,
   );
   const controls = el('div', { class: 'variant-controls' });
   const action = el('div', { class: 'catalog-action' });
@@ -285,52 +285,65 @@ function variantPicker(product) {
         el('div', { class: 'loose-fields' }, field('Weight (g)', weight), field('Budget (₹)', amount), estimate)),
     );
   }
-  picker.addEventListener('change', show);
+  picker.addEventListener('change', () => { if (page === 'product') detailVariantId = picker.value; show(); });
   show();
   return form;
 }
-function productCard(product) {
+let selectedProductId, catalogueScroll = 0, detailImageIndex = 0, detailVariantId;
+function openProduct(product) {
+  selectedProductId = product.id;
+  catalogueScroll = window.scrollY;
+  detailImageIndex = 0;
+  detailVariantId = undefined;
+  navigate('product');
+}
+function backToCatalogue() {
+  page = 'shop';
+  render();
+  window.scrollTo(0, catalogueScroll);
+}
+function productFavourite(product) {
   const fav = isFavourite(product.id);
-  const favourite = button(
-    fav ? '♥' : '♡',
-    () => toggleFavourite(product.id),
-    'secondary favourite-button',
-  );
+  const favourite = button(fav ? '♥' : '♡', () => toggleFavourite(product.id), 'secondary favourite-button');
   favourite.dataset.favouriteId = product.id;
   favourite.setAttribute('aria-label', fav ? 'Remove favourite' : 'Save favourite');
   favourite.setAttribute('aria-pressed', String(fav));
-  const image = (src, alt) => el('img', { class: 'product-image', src, alt, loading: 'lazy' });
-  return el(
-    'article',
-    { class: 'card catalog-card' },
-    el(
-      'div',
-      { class: 'catalog-media' },
-      product.images?.[0]
-        ? image(product.images[0], product.name)
-        : el(
-            'div',
-            { class: 'product-image fallback', 'aria-hidden': 'true' },
-            product.name.slice(0, 1).toUpperCase(),
-          ),
-      favourite,
-    ),
-    el(
-      'div',
-      { class: 'catalog-card-body' },
-      el('h2', {}, product.name),
-      variantPicker(product),
-      product.description || product.images?.length > 1
-        ? el(
-            'details',
-            { class: 'catalog-details' },
-            el('summary', {}, 'Product details'),
-            el('p', {}, product.description),
-            product.images?.slice(1).map((url) => image(url, product.name)),
-          )
-        : null,
-    ),
-  );
+  return favourite;
+}
+function productImage(product, src, lazy = true) {
+  return src ? el('img', { class: 'product-image', src, alt: product.name, loading: lazy ? 'lazy' : 'eager' })
+    : el('div', { class: 'product-image fallback', 'aria-hidden': 'true' }, product.name.slice(0, 1).toUpperCase());
+}
+function productCard(product) {
+  const imageLink = el('button', { type: 'button', class: 'product-image-link', 'aria-label': 'View details for ' + product.name, onclick: () => openProduct(product) }, productImage(product, product.images?.[0]));
+  return el('article', { class: 'card catalog-card' },
+    el('div', { class: 'catalog-media' }, imageLink, productFavourite(product)),
+    el('div', { class: 'catalog-card-body' },
+      el('h2', {}, el('button', { type: 'button', class: 'product-name-link', onclick: () => openProduct(product) }, product.name)),
+      variantPicker(product)));
+}
+function productView() {
+  const product = catalog.products.find(item => item.id === selectedProductId);
+  if (!product) return [el('p', {}, 'This product is no longer available.')];
+  const images = (product.images || []).filter(Boolean);
+  detailImageIndex = Math.min(detailImageIndex, Math.max(0, images.length - 1));
+  const hero = el('div', { class: 'detail-hero' }, productImage(product, images[detailImageIndex], false), productFavourite(product));
+  const thumbs = images.length > 1 ? el('div', { class: 'detail-thumbnails', 'aria-label': 'Product images' },
+    images.map((src, index) => el('button', { type: 'button', class: 'detail-thumb', 'aria-label': 'View image ' + (index + 1), 'aria-pressed': String(index === detailImageIndex), onclick: () => {
+      detailImageIndex = index;
+      hero.querySelector('.product-image').src = src;
+      thumbs.querySelectorAll('button').forEach((node, i) => node.setAttribute('aria-pressed', String(i === index)));
+    } }, productImage(product, src)))) : null;
+  return [
+    el('article', { class: 'panel product-detail-panel' },
+      el('div', { class: 'detail-gallery' }, hero, thumbs),
+      el('div', { class: 'detail-info stack' },
+        el('h1', {}, product.name),
+        variantPicker(product),
+        el('section', { class: 'detail-description' }, el('h2', {}, 'Product details'),
+          el('p', {}, product.description || 'No additional description available.')))),
+    el('div', { class: 'detail-cart-bar' }, button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary'))
+  ];
 }
 function shop() {
   const s = settings();
@@ -966,14 +979,14 @@ function render() {
       ...(branding.logo ? [el('img', { src: branding.logo, alt: '', width: 30, height: 30 })] : []),
       branding.name || 'Sunny Store',
     );
-  const views = { shop, cart: cartView, checkout, orders, profile: profileView, welcome: welcomeView, details: () => [detailsForm(finishWelcome)] };
+  const views = { shop, product: productView, cart: cartView, checkout, orders, profile: profileView, welcome: welcomeView, details: () => [detailsForm(finishWelcome)] };
   root.replaceChildren(
     ['shop', 'welcome'].includes(page)
       ? nullNode()
       : el(
           'nav',
           { class: 'row tools' },
-          button(page === 'details' ? 'Back' : 'Browse groceries', () => navigate(page === 'details' ? (readLocal('sunny.onboardedV2', false) ? 'profile' : 'welcome') : 'shop')),
+          page === 'product' ? button('← Back', backToCatalogue) : button(page === 'details' ? 'Back' : 'Browse groceries', () => navigate(page === 'details' ? (readLocal('sunny.onboardedV2', false) ? 'profile' : 'welcome') : 'shop')),
           page === 'checkout' ? button('Back to cart', () => navigate('cart')) : null,
         ),
     ...views[page]().filter(Boolean),
