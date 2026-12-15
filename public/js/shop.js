@@ -566,19 +566,18 @@ function cartView() {
       });
       return el(
         'article',
-        { class: 'panel' },
-        el('h2', {}, p.name + ' · ' + v.label),
-        loose ? field('Weight (g)', quantity) : quantityStepper(quantity),
-        el(
-          'div',
-          { class: 'row between' },
-          lineTotal,
+        { class: 'panel cart-item' },
+        el('div', { class: 'cart-item-image' }, productImage(p, p.images?.[0])),
+        el('div', { class: 'cart-item-info' },
+          el('h2', {}, p.name + ' · ' + (v.label ?? '')),
+          lineTotal),
+        el('div', { class: 'cart-item-controls' },
+          loose ? field('Weight (g)', quantity) : quantityStepper(quantity),
           button('Remove', () => {
             cart = cart.filter((item) => item !== line);
             saveCart();
             render();
-          }),
-        ),
+          }, 'secondary cart-remove')),
       );
     }),
     el('p', {}, 'Subtotal ', el('strong', { id: 'cartTotal' }, money(subtotal()))),
