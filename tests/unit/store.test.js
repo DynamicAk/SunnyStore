@@ -13,8 +13,8 @@ function fixture() {
     state = copy;
     return result;
   }
-  apply(admin, 'category', { id: 'pantry', name: 'Pantry', position: 1, enabled: true });
-  apply(admin, 'product', {
+  apply(owner, 'category', { id: 'pantry', name: 'Pantry', position: 1, enabled: true });
+  apply(owner, 'product', {
     id: 'rice',
     name: 'Basmati rice',
     category: 'pantry',
@@ -75,27 +75,27 @@ describe('order rules', () => {
     expect(() => f.place({ fulfilment: 'delivery', address: 'Test address' })).toThrow('₹500');
     const lines = [{ product: 'rice', variant: 'loose', quantity: 6500 }];
     const { id } = f.place({ fulfilment: 'delivery', address: 'Test address', lines });
-    f.apply(admin, 'revise', { id, lines, deliveryFee: 5000, reason: 'Distance' });
-    expect(() => f.apply(admin, 'accept', { id, radiusVerified: true })).toThrow('pending');
+    f.apply(owner, 'revise', { id, lines, deliveryFee: 5000, reason: 'Distance' });
+    expect(() => f.apply(owner, 'accept', { id, radiusVerified: true })).toThrow('pending');
     const proposal = f.state().orders[id].proposal.id;
     expect(() => f.apply(customer, 'confirm', { id, proposal: 'old' })).toThrow('no longer current');
     f.apply(customer, 'confirm', { id, proposal });
-    expect(() => f.apply(admin, 'accept', { id })).toThrow('10 km');
-    f.apply(admin, 'accept', { id, radiusVerified: true });
+    expect(() => f.apply(owner, 'accept', { id })).toThrow('10 km');
+    f.apply(owner, 'accept', { id, radiusVerified: true });
     expect(f.state().orders[id].total).toBe(57000);
     expect(f.state().inventory['rice:bulk']).toBeUndefined();
   });
   it('accepts without stock and preserves legacy inventory when cancelling', () => {
     const f = fixture(), { id } = f.place();
-    f.apply(admin, 'bulk', { changes: [{ product: 'rice', variant: 'bag', mode: 'set', quantity: 0 }] });
+    f.apply(owner, 'bulk', { changes: [{ product: 'rice', variant: 'bag', mode: 'set', quantity: 0 }] });
     const before = structuredClone(f.state().inventory);
-    f.apply(admin, 'accept', { id });
+    f.apply(owner, 'accept', { id });
     expect(f.state().orders[id].status).toBe('accepted');
-    expect(() => f.apply(admin, 'accept', { id })).toThrow('pending');
+    expect(() => f.apply(owner, 'accept', { id })).toThrow('pending');
     f.apply(customer, 'cancel', { id });
-    f.apply(admin, 'resolveCancellation', { id, approve: true, restoreStock: true });
+    f.apply(owner, 'resolveCancellation', { id, approve: true, restoreStock: true });
     expect(f.state().inventory).toEqual(before);
-    expect(() => f.apply(admin, 'resolveCancellation', { id, approve: true })).toThrow('No cancellation');
+    expect(() => f.apply(owner, 'resolveCancellation', { id, approve: true })).toThrow('No cancellation');
   });
   it('does not require customer approval for an unchanged order', () => {
     const f = fixture(), { id } = f.place();
@@ -117,9 +117,9 @@ describe('order rules', () => {
       { id } = f.place();
     f.apply(customer, 'requestDeletion', {});
     expect(() => f.apply(owner, 'processDeletion', { uid: 'buyer' })).toThrow('active');
-    f.apply(admin, 'accept', { id });
-    for (const status of ['preparing', 'ready', 'completed']) f.apply(admin, 'status', { id, status });
-    expect(() => f.apply(admin, 'status', { id, status: 'completed' })).toThrow('transition');
+    f.apply(owner, 'accept', { id });
+    for (const status of ['preparing', 'ready', 'completed']) f.apply(owner, 'status', { id, status });
+    expect(() => f.apply(owner, 'status', { id, status: 'completed' })).toThrow('transition');
     expect(Object.values(f.state().dailyAnalytics)[0]).toMatchObject({ count: 1, value: 13000 });
     expect(() => f.apply(admin, 'processDeletion', { uid: 'buyer' })).toThrow('Access denied');
     f.apply(owner, 'processDeletion', { uid: 'buyer' });
@@ -131,9 +131,9 @@ describe('order rules', () => {
     const f = fixture();
     expect(() => f.apply(customer, 'bulk', {})).toThrow('Access denied');
     expect(() => f.apply(admin, 'settings', { accepting: false })).toThrow('Access denied');
-    f.apply(owner, 'manageAdmin', { uid: 'other', enabled: true });
-    expect(() => f.apply(owner, 'manageAdmin', { uid: 'third', enabled: true })).toThrow('slots');
-    expect(dashboard(f.state(), admin)).not.toHaveProperty('activityLogs');
+    expect(() => f.apply(owner, 'manageAdmin', { uid: 'other', enabled: true })).toThrow();
+    expect(() => f.apply(admin, 'accept', { id: 'missing' })).toThrow('Access denied');
+    expect(() => dashboard(f.state(), admin)).toThrow();
     expect(dashboard(f.state(), owner)).not.toHaveProperty('activityLogs');
     expect(f.state()).not.toHaveProperty('activityLogs');
   });
@@ -149,7 +149,7 @@ it('finds Hindi, Hinglish and misspellings and rounds a budget down to a weight 
 it('saves only the authenticated anonymous customer profile with consent', () => {
   const f = fixture();
   const data = { name: 'Buyer', phone: '9999999999', address: 'Example', consent: true, uid: 'other' };
-  expect(() => f.apply(admin, 'saveProfile', data)).toThrow('Access denied');
+  expect(() => f.apply(owner, 'saveProfile', data)).toThrow('Access denied');
   expect(() => f.apply(customer, 'saveProfile', { ...data, consent: false })).toThrow('privacy');
   f.apply(customer, 'saveProfile', data);
   expect(dashboard(f.state(), customer).profile.name).toBe('Buyer');

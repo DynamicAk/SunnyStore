@@ -18,7 +18,7 @@ import {
   download,
 } from './core.js';
 const root = document.querySelector('#app'),
-  ownerPage = location.pathname.startsWith('/owner');
+  ownerPage = true;
 let unsubscribe;
 let pages = {}, viewGeneration = 0;
 const pagedTab = () => ({ Orders:'orders', Products:'products' })[tab];
@@ -148,7 +148,7 @@ function ownerOrderControls() {
 function signIn() {
   root.dataset.staffView = 'signin';
   if (session.preview) {
-    root.replaceChildren(panel('Development demo — mock data only', button(ownerPage ? 'Enter owner demo' : 'Enter admin demo', run(async () => { await session.signIn(ownerPage ? 'owner@demo.invalid' : 'admin@demo.invalid', ''); await refresh(); }), 'primary')));
+    root.replaceChildren(panel('Development demo — mock data only', button('Enter owner demo', run(async () => { await session.signIn('owner@demo.invalid', ''); await refresh(); }), 'primary')));
     return;
   }
   if (ownerPage) {
@@ -166,32 +166,8 @@ function signIn() {
       el('a', { class: 'owner-entry-link', href: '/' }, 'Back to shopping')));
     return;
   }
-  root.replaceChildren(
-    panel(
-      ownerPage ? 'Owner sign-in' : 'Admin sign-in',
-      el('img', { class: 'signin-logo', src: '/icons/sunny-192.png', alt: '', width: 64, height: 64 }),
-      el('p', { class: 'muted' }, 'Secure staff access · Use your assigned email and password.'),
-      form(
-        'Sign in',
-        async (data) => {
-          await session.signIn(data.email, data.password);
-          try {
-            await refresh();
-            notice('');
-          } catch (error) {
-            await session.signOut();
-            throw error;
-          }
-        },
-        field('Email', input('email', '', { type: 'email', autocomplete: 'username', required: true })),
-        field(
-          'Password',
-          input('password', '', { type: 'password', autocomplete: 'current-password', required: true }),
-        ),
-      ),
-    ),
-  );
 }
+
 function orderView(order) {
   const action = (label, type, data = {}) =>
     button(
@@ -787,32 +763,6 @@ function csv(rows) {
 function owner() {
   const backup = input('backup', '', { type: 'file', accept: '.json,application/json', required: true });
   return [
-    panel(
-      'Administrators',
-      el(
-        'p',
-        {},
-        'Create the email/password account in Firebase Authentication, then grant access using its UID.',
-      ),
-      ...Object.entries(state.userRoles || {}).map(([uid, role]) =>
-        el(
-          'div',
-          { class: 'row' },
-          uid + ' · ' + role,
-          role === 'admin'
-            ? button(
-                'Revoke',
-                run(async () => save('manageAdmin', { uid, enabled: false })),
-              )
-            : null,
-        ),
-      ),
-      form(
-        'Grant admin access',
-        async (data) => save('manageAdmin', { uid: data.uid, enabled: true }),
-        field('Firebase user UID', input('uid', '', { required: true })),
-      ),
-    ),
     panel(
       'Customer deletion requests',
       ...list(state.deletionRequests).map((request) =>

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { catalog, dashboard, mutate, DEFAULTS } from '../server/store.js';
 let state = {
   shopSettings: { ...DEFAULTS },
-  userRoles: { owner: 'owner', admin: 'admin' },
+  userRoles: { owner: 'owner' },
   categories: {
     pantry: { id: 'pantry', name: 'Pantry', position: 1, enabled: true },
     dairy: { id: 'dairy', name: 'Dairy', position: 2, enabled: true },
@@ -44,7 +44,7 @@ function addDemoRoutes(server) {
       if (action === 'config') return send(200, { demo: true });
       if (action === 'catalog') return send(200, catalog(state));
       if (action === 'staffPage') {
-        if (!['owner','admin'].includes(uid)) return send(403, { error:'Staff access required' });
+        if (!['owner'].includes(uid)) return send(403, { error:'Staff access required' });
         const kind = url.searchParams.get('kind'), cursor = url.searchParams.get('cursor');
         if (!['orders','products'].includes(kind)) return send(400, { error:'Unknown page' });
         const size = kind === 'orders' ? 20 : 30;

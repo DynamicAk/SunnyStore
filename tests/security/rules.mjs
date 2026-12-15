@@ -50,7 +50,7 @@ const now = Date.now();
 const apply = (db, who, action, input) => transact(db, who, action, input, { id: randomUUID(), now });
 try {
   await primary.set({
-    userRoles: { [identity.uid]: 'admin' },
+    userRoles: { [identity.uid]: 'owner' },
     shopSettings: { accepting: true, pickup: true, delivery: true, rounding: 5 },
     categories: { dairy: { id: 'dairy', name: 'Dairy', position: 1, enabled: true } },
     products: {
@@ -76,7 +76,7 @@ try {
   assert.equal((await primary.child('favourites/' + localId + '/milk').get()).val(), 'milk');
   assert.equal((await primary.child('customers/' + localId + '/name').get()).val(), 'Emulator customer');
   assert.equal((await primary.child('inventory/milk:standard').get()).val(), 1);
-  assert.equal((await primary.child('userRoles/' + identity.uid).get()).val(), 'admin');
+  assert.equal((await primary.child('userRoles/' + identity.uid).get()).val(), 'owner');
   await apply(primary, buyer, 'favourite', { id: 'milk', enabled: false });
   assert.equal((await primary.child('favourites/' + localId + '/milk').get()).exists(), false);
   const input = {

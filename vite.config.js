@@ -34,7 +34,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         shop: resolve('public/index.html'),
-        admin: resolve('public/admin/index.html'),
         owner: resolve('public/owner/index.html'),
       },
     },

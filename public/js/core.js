@@ -108,7 +108,8 @@ async function createSession() {
         setRole('customer');
       },
       signIn: async (email) => {
-        setRole(email.startsWith('owner') ? 'owner' : 'admin');
+        if (!email.startsWith('owner')) throw Error('Owner access required.');
+        setRole('owner');
       },
       signOut: async () => {
         setRole(null);

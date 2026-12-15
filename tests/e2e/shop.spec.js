@@ -3,11 +3,11 @@ const product = (page, name) =>
   page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
 async function signIn(context, owner = false) {
   const page = await context.newPage();
-  await page.goto(owner ? '/owner/' : '/admin/');
-  await page.getByLabel('Email').fill((owner ? 'owner' : 'staff') + '@example.test');
+  await page.goto('/owner/');
+  await page.getByLabel('Email').fill('owner@example.test');
   await page.getByLabel('Password').fill('demo-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: owner ? 'Owner dashboard' : 'Staff dashboard' })).toBeAttached();
+  await expect(page.getByRole('heading', { name: 'Owner dashboard' })).toBeAttached();
   return page;
 }
 async function checkout(page, name) {
@@ -82,7 +82,7 @@ test('delivery revisions require confirmation and owner tab hides activity logs'
   const owner = await signIn(context, true);
   await owner.getByRole('button', { name: 'Open owner menu' }).click();
   await owner.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Owner', exact: true }).click();
-  await expect(owner.getByRole('heading', { name: 'Administrators' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Customer deletion requests' })).toBeVisible();
   await expect(owner.getByRole('heading', { name: 'Activity log' })).toHaveCount(0);
 });
 test('built storefront reloads catalogue and cart offline', async ({ page, context }) => {

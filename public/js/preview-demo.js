@@ -2,7 +2,7 @@ import { catalog, dashboard, mutate, DEFAULTS } from '../../server/store.js';
 const key = 'sunny-preview-mock-v1';
 const seed = () => ({
   shopSettings: { ...DEFAULTS },
-  userRoles: { owner: 'owner', admin: 'admin' },
+  userRoles: { owner: 'owner' },
   categories: {
     pantry: { id: 'pantry', name: 'Pantry', position: 1, enabled: true },
     dairy: { id: 'dairy', name: 'Dairy', position: 2, enabled: true },
@@ -36,10 +36,10 @@ export async function mockApi(action, data, role) {
   if (name === 'config') return { demo: true, preview: true };
   if (name === 'catalog') return catalog(state);
   const identity = { uid: role, provider: role === 'customer' ? 'anonymous' : 'password' };
-  if (!['owner','admin','customer'].includes(role)) throw Error('Sign in to the demo first.');
+  if (!['owner','customer'].includes(role)) throw Error('Sign in to the demo first.');
   if (name === 'dashboard') return dashboard(state, identity);
   if (name === 'staffPage') {
-    if (!['owner','admin'].includes(role)) throw Error('Staff access required');
+    if (!['owner'].includes(role)) throw Error('Staff access required');
     const kind = url.searchParams.get('kind'), cursor = url.searchParams.get('cursor');
     if (!['orders','products'].includes(kind)) throw Error('Unknown page');
     const size = kind === 'orders' ? 20 : 30;

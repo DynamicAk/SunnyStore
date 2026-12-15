@@ -45,7 +45,7 @@ export default async (request) => {
   try {
     const url = new URL(request.url);
     const action = url.pathname.split('/').filter(Boolean).at(-1);
-    operation = ['config','catalog','dashboard','staffPage','backup','upload','manageAdmin'].includes(action) ? action : 'other';
+    operation = ['config','catalog','dashboard','staffPage','backup','upload'].includes(action) ? action : 'other';
     stage = 'web-config';
     if (request.method === 'GET' && action === 'config')
       return json({ firebase: JSON.parse(env.FIREBASE_WEB_CONFIG) });
@@ -76,7 +76,7 @@ export default async (request) => {
     if (request.method === 'GET') {
       if (action === 'staffPage') {
         const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
-        requireThat(role === 'owner' || role === 'admin', 'Staff access required', 403);
+        requireThat(role === 'owner', 'Staff access required', 403);
         const kind = url.searchParams.get('kind'), cursor = url.searchParams.get('cursor');
         requireThat(['orders','products'].includes(kind), 'Unknown page');
         const size = kind === 'orders' ? 20 : 30;
@@ -122,7 +122,7 @@ export default async (request) => {
         }
         stage = 'dashboard-role-read';
         const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
-        requireThat(role === 'owner' || role === 'admin', 'Staff access required', 403);
+        requireThat(role === 'owner', 'Staff access required', 403);
         stage = 'dashboard-collections';
         // Read only dashboard collections, not customer favourites,
         // idempotency keys, revisions, or other unrelated store data.
@@ -171,7 +171,7 @@ export default async (request) => {
       cloud = env.CLOUDINARY_CLOUD_NAME;
     if (action === 'upload') {
       const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
-      requireThat(role === 'owner' || role === 'admin', 'Staff access required', 403);
+      requireThat(role === 'owner', 'Staff access required', 403);
       requireThat(
         cloud && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET,
         'Image uploads are not configured',
@@ -195,15 +195,6 @@ export default async (request) => {
         )
         .digest('hex');
       return json({ cloud, api_key: env.CLOUDINARY_API_KEY, timestamp, asset_folder, public_id, overwrite, signature });
-    }
-    if (action === 'manageAdmin' && input.enabled === true) {
-      const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
-      requireThat(role === 'owner', 'Owner access required', 403);
-      const target = await auth.getUser(input.uid);
-      requireThat(
-        !target.disabled && target.providerData.some((p) => p.providerId === 'password'),
-        'Use an enabled email/password account',
-      );
     }
     return json(await transact(db, identity, action, input, { id, now, cloud }));
   } catch (error) {

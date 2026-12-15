@@ -16,7 +16,7 @@ export const DEFAULTS = {
   pickup: true,
   rounding: 5,
 };
-const staff = (role) => role === 'admin' || role === 'owner';
+const staff = (role) => role === 'owner';
 const items = (value) => Object.values(value || {});
 const clean = (value, max = 200) =>
   String(value ?? '')
@@ -66,7 +66,7 @@ const fields = [
   'favourites',
 ];
 export function roleFor(db, identity) {
-  return identity?.provider === 'password' && ['owner', 'admin'].includes(db.userRoles?.[identity.uid])
+  return identity?.provider === 'password' && db.userRoles?.[identity.uid] === 'owner'
     ? db.userRoles[identity.uid]
     : identity?.provider === 'anonymous'
       ? 'customer'
@@ -130,7 +130,7 @@ export function dashboard(db, identity) {
   return {
     role,
     ...data,
-    ...(role === 'owner' ? selected(db, ['deletionRequests', 'userRoles']) : {}),
+    ...(role === 'owner' ? selected(db, ['deletionRequests']) : {}),
   };
 }
 function quote(db, lines, revision = false) {
@@ -187,7 +187,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   const role = roleFor(db, identity),
     uid = identity.uid;
   const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion', 'saveProfile'].includes(action);
-  const owner = ['settings', 'manageAdmin', 'processDeletion', 'restore'].includes(action);
+  const owner = ['settings', 'processDeletion', 'restore'].includes(action);
   requireThat(customer ? role === 'customer' : owner ? role === 'owner' : staff(role), 'Access denied', 403);
   let record,
     customerNotice,
@@ -296,19 +296,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     db.deletionRequests[target] = { uid: target, status: 'processed', at: now };
     record = target;
     customerNotice = target;
-  } else if (action === 'manageAdmin') {
-    requireThat(
-      key(input.uid) && input.uid !== uid && db.userRoles[input.uid] !== 'owner',
-      'Invalid admin account',
-    );
-    if (input.enabled === true) {
-      requireThat(
-        db.userRoles[input.uid] === 'admin' || items(db.userRoles).filter((r) => r === 'admin').length < 2,
-        'The two operational admin slots are already in use',
-      );
-      db.userRoles[input.uid] = 'admin';
-    } else delete db.userRoles[input.uid];
-    record = input.uid;
   } else if (action === 'settings') {
     for (const field of ['name', 'location', 'hours', 'phone', 'whatsapp', 'upi', 'announcement'])
       if (input[field] !== undefined)
