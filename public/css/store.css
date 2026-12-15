@@ -999,25 +999,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media print { .detail-cart-bar { display:none; } }
 
 
-/* Purple customer identity, green purchase actions; staff theme unchanged. */
-body:has(#app[data-view]) { --sunny-blue:#7040c8; --sunny-ink:#56319c; background:#f8f6fc; color:#272039; }
-body:has(#app[data-view]) header { border-color:#e8e0f3; }
-body:has(#app[data-view]) .brand, body:has(#app[data-view]) a { color:#56319c; }
-#app[data-view] .secondary, .profile-drawer .secondary, .profile-toggle { color:#56319c; background:#f4eefc; border-color:#e2d5f5; }
-#app[data-view] .panel, .profile-drawer .profile-menu-item { border-color:#e8e0f3; }
-#app[data-view="shop"] .shop-sidebar .section-nav > .primary { background:#f0e8fc; border-color:#cbb4ef; color:#56319c; }
-#app[data-view] .customer-mobile-nav .mobile-nav-active { background:#f0e8fc; color:#56319c; }
-#app[data-view] .orders-heading, #app[data-view] .checkout-summary, #app[data-view] .welcome-banner { background:#f0e8fc; border-color:#e2d5f5; color:#56319c; }
-#app[data-view] .checkout-total, #app[data-view] .receipt-grand, #app[data-view] .loose-picker summary, #app[data-view] .loose-fields output, #app[data-view] .compact-sort { color:#56319c; }
-#app[data-view] .detail-thumb[aria-pressed="true"] { border-color:#7040c8; }
-body:has(#app[data-view]) :is(button,a,input,select,summary):focus-visible { outline-color:#7040c8; }
+/* Unified blue customer identity with green purchase actions. */
+body:has(#app[data-view]) { --sunny-blue:#1757d2; --sunny-ink:#1e40af; background:#f4f7fc; color:#14213c; }
+body:has(#app[data-view]) header { border-color:#dce6f5; }
+body:has(#app[data-view]) .brand, body:has(#app[data-view]) a { color:#1e40af; }
+#app[data-view] .secondary, .profile-drawer .secondary, .profile-toggle { color:#1e40af; background:#edf3ff; border-color:#d5e3fa; }
+#app[data-view] .panel, .profile-drawer .profile-menu-item { border-color:#dce6f5; }
+#app[data-view="shop"] .shop-sidebar .section-nav > .primary { background:#e8f0ff; border-color:#9ebdf5; color:#1e40af; }
+#app[data-view] .customer-mobile-nav .mobile-nav-active { background:#e8f0ff; color:#1e40af; }
+#app[data-view] .orders-heading, #app[data-view] .checkout-summary, #app[data-view] .welcome-banner { background:#e8f0ff; border-color:#d5e3fa; color:#1e40af; }
+#app[data-view] .checkout-total, #app[data-view] .receipt-grand, #app[data-view] .loose-picker summary, #app[data-view] .loose-fields output, #app[data-view] .compact-sort { color:#1e40af; }
+#app[data-view] .detail-thumb[aria-pressed="true"] { border-color:#1757d2; }
+body:has(#app[data-view]) :is(button,a,input,select,summary):focus-visible { outline-color:#1757d2; }
 .profile-drawer { width:min(78vw,300px); }
-.profile-drawer-heading h2, .profile-menu-symbol { color:#56319c; }
-.profile-menu-identity { display:flex; align-items:center; gap:.6rem; background:#f4eefc; padding:.55rem; }
-.profile-avatar { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:50%; background:#e6d8fa; color:#56319c; }
+.profile-drawer-heading h2, .profile-menu-symbol { color:#1e40af; }
+.profile-menu-identity { display:flex; align-items:center; gap:.6rem; background:#edf3ff; padding:.55rem; }
+.profile-avatar { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:50%; background:#dbeafe; color:#1e40af; }
 .profile-avatar svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
 .profile-menu-identity strong { font-size:.9rem; overflow-wrap:anywhere; }
-.profile-menu-item:hover { background:#f4eefc; }
+.profile-menu-item:hover { background:#edf3ff; }
 #app[data-view="shop"] .catalog-action > button { background:white; color:#087443; border-color:#198653; }
 #app[data-view="shop"] .catalog-cart-stepper button, #app[data-view="product"] .catalog-cart-stepper button { background:transparent; color:white; border:0; }
 #app[data-view="shop"] .shop-shortcuts > button:first-child, #app[data-view="product"] .detail-cart-bar button, #app[data-view="product"] .catalog-action > button { background:#087443; color:white; }
+
+/* Shared blue branding and owner navigation action. */
+:root { --sunny-blue:#1757d2; --sunny-ink:#1e40af; }
+.owner-interface .owner-back-shopping { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; padding:.55rem .75rem; border:1px solid #d5e3fa; border-radius:.6rem; background:#edf3ff; color:#1e40af; font-weight:700; text-decoration:none; margin-top:.35rem; }
+.owner-interface .owner-back-shopping:hover { background:#dbeafe; }
