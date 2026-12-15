@@ -1026,3 +1026,17 @@ body:has(#app[data-view]) :is(button,a,input,select,summary):focus-visible { out
 :root { --sunny-blue:#1757d2; --sunny-ink:#1e40af; }
 .owner-interface .owner-back-shopping { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; padding:.55rem .75rem; border:1px solid #d5e3fa; border-radius:.6rem; background:#edf3ff; color:#1e40af; font-weight:700; text-decoration:none; margin-top:.35rem; }
 .owner-interface .owner-back-shopping:hover { background:#dbeafe; }
+
+
+/* Owner order summaries: readable names, semantic status and golden totals. */
+.owner-interface .staff-order-summary { color:#52627b; overflow-wrap:anywhere; }
+.owner-interface .order-summary-name { color:#151515; }
+.owner-interface .order-summary-status { color:#475977; }
+.owner-interface .order-summary-status[data-status="rejected"] { color:#b91c1c; }
+.owner-interface .order-summary-status[data-status="accepted"],
+.owner-interface .order-summary-status[data-status="completed"] { color:#087443; }
+.owner-interface .order-summary-status[data-status="cancelled"] { color:#b45309; }
+.owner-interface .order-summary-amount { color:#946200; font-weight:800; white-space:nowrap; }
+.owner-interface .staff-order[data-status="rejected"] { border-inline-start-color:#b91c1c; }
+.owner-interface .staff-order[data-status="cancelled"] { border-inline-start-color:#d97706; }
+.owner-interface .staff-order[data-status="accepted"] { border-inline-start-color:#087443; }
