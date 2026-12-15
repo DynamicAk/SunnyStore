@@ -211,7 +211,6 @@ function variantPicker(product) {
         const v = product.variants.find((v) => v.id === picker.value),
           count = Number(form.elements.quantity.value);
         add(product, v, count);
-        notice(product.name + ' added to your cart.');
         render();
       }),
     },
