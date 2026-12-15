@@ -162,6 +162,36 @@ function add(product, v, quantity) {
   } else cart.push({ product: product.id, variant: v.id, quantity });
   saveCart();
 }
+// Reuse one decorative face across catalogue and detail renders.
+const jelly = el('span', { class: 'sunny-jelly', 'aria-hidden': 'true' }, el('span', {}));
+const jellyVisibility = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver(entries => {
+      jelly.classList.toggle('visible', entries[entries.length - 1].isIntersecting);
+    })
+  : null;
+jellyVisibility?.observe(jelly);
+
+function cartButton() {
+  const control = button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary sunny-cart');
+  control.prepend(jelly);
+  return control;
+}
+
+function celebrateAdd() {
+  if (!jelly.isConnected || !jelly.animate || document.hidden ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const bounds = jelly.getBoundingClientRect();
+  if (bounds.bottom <= 0 || bounds.top >= innerHeight || !bounds.width) return;
+  jelly.getAnimations().forEach(animation => animation.cancel());
+  jelly.animate([
+    { transform: 'none' },
+    { transform: 'scale(1.16,.76)' },
+    { transform: 'translateY(-6px) scale(.9,1.15)' },
+    { transform: 'scale(1.08,.9)' },
+    { transform: 'none' },
+  ], { duration: 390, easing: 'ease-out' });
+}
+
 function quantityStepper(quantity) {
   const min = Number(quantity.min) || 1;
   const max = Number(quantity.max) || 999;
@@ -212,6 +242,7 @@ function variantPicker(product) {
           count = Number(form.elements.quantity.value);
         add(product, v, count);
         render();
+        celebrateAdd();
       }),
     },
     currentPrice,
@@ -250,6 +281,7 @@ function variantPicker(product) {
       const plus = button('+', run(async () => {
         add(product, v, increment);
         render();
+        celebrateAdd();
       }), 'secondary qty-plus');
       minus.setAttribute('aria-label', 'Decrease quantity');
       plus.setAttribute('aria-label', 'Increase quantity');
@@ -257,7 +289,9 @@ function variantPicker(product) {
       action.replaceChildren(el('div', { class: 'catalog-cart-stepper' }, minus,
         el('output', { 'aria-label': 'Quantity in cart', 'aria-live': 'polite' }, String(line.quantity) + (loose ? ' g' : '')), plus));
     } else {
-      action.replaceChildren(formButton('Add to cart'));
+      const addButton = formButton(loose || page === 'product' ? 'Add to cart' : 'Add');
+      addButton.setAttribute('aria-label', 'Add to cart');
+      action.replaceChildren(addButton);
     }
     if (!loose) {
       weight.type = 'hidden';
@@ -341,7 +375,7 @@ function productView() {
         variantPicker(product),
         el('section', { class: 'detail-description' }, el('h2', {}, 'Product details'),
           el('p', {}, product.description || 'No additional description available.')))),
-    el('div', { class: 'detail-cart-bar' }, button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary'))
+    el('div', { class: 'detail-cart-bar' }, cartButton())
   ];
 }
 function shop() {
@@ -385,7 +419,7 @@ function shop() {
     results.replaceChildren(...products.slice(0, limit).map(productCard));
     if (!products.length)
       results.append(
-        el('p', { class: 'muted' }, onlyFavourites && !account ? 'Loading favourites…' : loading && !loaded ? 'Loading groceries…' : 'No matching groceries.'),
+        el('p', { class: 'muted' }, onlyFavourites && !account ? 'Loading favourites…' : loading && !loaded ? 'Loading groceries…' : onlyFavourites && !query && !category ? 'Tap the heart on a product to save it here.' : 'No matching groceries. Try another search or category.'),
       );
     more.hidden = products.length <= limit;
   }
@@ -463,7 +497,7 @@ function shop() {
   const shortcuts = el(
     'nav',
     { class: 'shop-shortcuts row', 'aria-label': 'Shopping shortcuts' },
-    button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary'),
+    cartButton(),
     button(
       'My orders' + (account?.orders?.some(active) ? ' · Active' : ''),
       () => openAccountView('orders'),
@@ -519,7 +553,7 @@ function cartView() {
         step: loose ? settings().rounding : 1,
         max: loose ? 1000000 : 999,
       });
-      const lineTotal = el('span', {}, money(total(v, line.quantity)));
+      const lineTotal = el('strong', {}, money(total(v, line.quantity)));
       quantity.addEventListener('change', () => {
         if (!quantity.checkValidity() || !quantity.value) {
           quantity.value = line.quantity;

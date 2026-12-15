@@ -34,7 +34,9 @@ function morePage(kind) {
   const p = pages[kind];
   return p?.next ? button('Load more', run(async () => { await fetchPage(kind,p.next,true); render(); })) : null;
 }
-function goTab(name) {
+let addingProduct = false;
+function goTab(name, openEditor = false) {
+  addingProduct = name === 'Products' && openEditor === true;
   tab = name; viewGeneration++; render(); window.scrollTo(0,0);
   if (['Orders','Products','Customers','Owner'].includes(name)) void refresh().catch(e => notice(e.message));
 }
@@ -523,7 +525,7 @@ function parseProductCSV(text) {
 }
 function productActions() {
   const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
-  const editor = el('section', { class:'panel stack', hidden:true }, el('h2', {}, 'Add new item'),
+  const editor = el('section', { class:'panel stack', hidden:!addingProduct }, el('h2', {}, 'Add new item'),
     list(state.categories).length ? productEditor() : el('p', {}, 'Create a category first.'));
   const importButton = el('button', { type:'button', class:'secondary product-action', onclick:() => picker.click() }, ownerIcon('upload'), 'Import CSV');
   picker.addEventListener('change', run(async () => {
@@ -541,8 +543,19 @@ function productActions() {
     } finally { importButton.disabled = false; }
   }));
   return [el('div', { class:'product-actions' },
-    el('button', { type:'button', class:'secondary product-action', onclick:() => { editor.hidden = !editor.hidden; } }, ownerIcon('plus'), 'Add New Item'), importButton, picker), editor];
+    el('button', { type:'button', class:'secondary product-action', onclick:() => { addingProduct = editor.hidden; editor.hidden = !addingProduct; } }, ownerIcon('plus'), 'Add New Item'), importButton, picker), editor];
 }
+function productSummary(p) {
+  const options = list(p.variants).filter(v => v.enabled !== false);
+  const prices = options.map(v => v.offer ?? v.price).filter(Number.isFinite);
+  const stateLabel = p.deleted ? 'Deleted' : !p.enabled ? 'Disabled' : !options.length ? 'No active options' : '';
+  const label = options.length === 1 ? options[0].label : options.length + ' options';
+  const price = prices.length ? (prices.length > 1 ? 'From ' : '') + money(Math.min(...prices)) : '';
+  return el('summary', { class: 'inventory-summary' },
+    el('strong', {}, p.name),
+    el('span', {}, [stateLabel || label, price].filter(Boolean).join(' · ')));
+}
+
 function products() {
   return [
     ...productActions(),
@@ -554,7 +567,7 @@ function products() {
         el(
           'details',
           {},
-          el('summary', {}, p.name + (p.deleted ? ' · Deleted' : p.enabled ? '' : ' · Disabled')),
+          productSummary(p),
           productEditor(p),
           button(
             p.deleted ? 'Recover product' : 'Soft-delete product',
@@ -863,7 +876,7 @@ function dashboard() {
       metric('Completed orders', Object.values(state.dailyAnalytics || {}).reduce((sum,d) => sum + (d.count || 0),0)),
       metric('Awaiting confirmation', orders.filter(o => o.status === 'revision').length)),
     el('section', { class: 'panel stack' }, el('h2', {}, 'Quick actions'),
-      el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products'), 'primary'),
+      el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products', true), 'primary'),
         button('View orders', () => go('Orders')))),
     el('h2', {}, 'Recent orders'),
     ...orders.slice(0, 5).map(orderView),
