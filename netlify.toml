@@ -8,6 +8,12 @@ from = "/api/*"
 to = "/.netlify/functions/api/:splat"
 status = 200
 
+[[redirects]]
+from = "/admin/*"
+to = "/owner/"
+status = 301
+force = true
+
 [[headers]]
 for = "/*"
 [headers.values]

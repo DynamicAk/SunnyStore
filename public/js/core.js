@@ -34,8 +34,20 @@ export const orderTime = (t) =>
   }).format(t);
 export const checked = (name, value) => el('input', { type: 'checkbox', name, checked: value });
 export const values = (form) => Object.fromEntries(new FormData(form));
+let noticeTimer, noticeFadeTimer;
 export function notice(message) {
-  document.querySelector('#notice').textContent = message;
+  const node = document.querySelector('#notice');
+  if (!node) return;
+  clearTimeout(noticeTimer);
+  clearTimeout(noticeFadeTimer);
+  node.classList.remove('notice-fading');
+  node.textContent = message || '';
+  if (!message) return;
+  noticeFadeTimer = setTimeout(() => node.classList.add('notice-fading'), 2750);
+  noticeTimer = setTimeout(() => {
+    node.textContent = '';
+    node.classList.remove('notice-fading');
+  }, 3000);
 }
 export function run(callback) {
   return async (event) => {
@@ -78,6 +90,7 @@ export function linkWhatsApp(number, text) {
       )
     : null;
 }
+const previewDemo = import.meta.env.VITE_SUNNY_DEMO === 'true' && /^(develop|deploy-preview-\\d+)--storesunny\\.netlify\\.app$/.test(location.hostname);
 let session;
 export async function authSession() {
   return (session ??= createSession());
@@ -85,17 +98,21 @@ export async function authSession() {
 async function createSession() {
   const config = await api('config');
   if (config.demo) {
-    let role;
+    const key = 'sunny-demo-role:' + (location.pathname === '/' ? 'customer' : 'staff');
+    let role = config.preview ? sessionStorage.getItem(key) : null;
+    const setRole = (value) => { role = value; if (config.preview) { if (value) sessionStorage.setItem(key,value); else sessionStorage.removeItem(key); } };
     return {
+      preview: Boolean(config.preview),
       user: () => role,
       customer: async () => {
-        role = 'customer';
+        setRole('customer');
       },
       signIn: async (email) => {
-        role = email.startsWith('owner') ? 'owner' : 'admin';
+        if (!email.startsWith('owner')) throw Error('Owner access required.');
+        setRole('owner');
       },
       signOut: async () => {
-        role = null;
+        setRole(null);
       },
       headers: async () => ({ 'X-Demo-Role': role }),
     };
@@ -133,6 +150,11 @@ async function createSession() {
   };
 }
 export async function api(action, data) {
+  if (previewDemo) {
+    const { mockApi } = await import('./preview-demo.js');
+    const role = ['catalog','config'].includes(action) ? null : (await authSession()).user();
+    return mockApi(action, data, role);
+  }
   const isPublic = ['catalog', 'config'].includes(action);
   const headers = isPublic ? {} : await (await authSession()).headers();
   const response = await fetch(

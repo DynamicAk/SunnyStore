@@ -50,7 +50,7 @@ const now = Date.now();
 const apply = (db, who, action, input) => transact(db, who, action, input, { id: randomUUID(), now });
 try {
   await primary.set({
-    userRoles: { [identity.uid]: 'admin' },
+    userRoles: { [identity.uid]: 'owner' },
     shopSettings: { accepting: true, pickup: true, delivery: true, rounding: 5 },
     categories: { dairy: { id: 'dairy', name: 'Dairy', position: 1, enabled: true } },
     products: {
@@ -66,6 +66,19 @@ try {
     },
     inventory: { 'milk:standard': 1 },
   });
+  // Customer writes are scoped and preserve unrelated records.
+  await assert.rejects(apply(primary, identity, 'favourite', { id: 'milk', enabled: true }), /Access denied/);
+  await assert.rejects(apply(primary, buyer, 'favourite', { id: 'missing', enabled: true }), /Unknown product/);
+  await assert.rejects(apply(primary, buyer, 'favourite', { id: '../milk', enabled: true }), /Unknown product/);
+  await assert.rejects(apply(primary, buyer, 'saveProfile', { name: 'Invalid' }), /valid contact/);
+  await apply(primary, buyer, 'saveProfile', { name: 'Emulator customer', phone: '9999999999', consent: true });
+  await apply(primary, buyer, 'favourite', { id: 'milk', enabled: true });
+  assert.equal((await primary.child('favourites/' + localId + '/milk').get()).val(), 'milk');
+  assert.equal((await primary.child('customers/' + localId + '/name').get()).val(), 'Emulator customer');
+  assert.equal((await primary.child('inventory/milk:standard').get()).val(), 1);
+  assert.equal((await primary.child('userRoles/' + identity.uid).get()).val(), 'owner');
+  await apply(primary, buyer, 'favourite', { id: 'milk', enabled: false });
+  assert.equal((await primary.child('favourites/' + localId + '/milk').get()).exists(), false);
   const input = {
     name: 'Emulator customer',
     phone: '9999999999',
@@ -83,15 +96,18 @@ try {
   const last = await apply(primary, buyer, 'place', { ...input, requestId: 'second' });
   const race = await Promise.allSettled([
     apply(primary, identity, 'accept', duplicates[0]),
-    apply(secondary, identity, 'accept', last),
+    apply(secondary, identity, 'accept', duplicates[0]),
   ]);
   assert.equal(race.filter((result) => result.status === 'fulfilled').length, 1);
-  assert.match(race.find((result) => result.status === 'rejected').reason.message, /Insufficient inventory/);
+  assert.match(race.find((result) => result.status === 'rejected').reason.message, /Only pending orders/);
+  // Stock tracking is no longer required. A different order may be accepted
+  // independently, while concurrent acceptance of the same order is rejected.
+  await apply(secondary, identity, 'accept', last);
   const state = (await primary.get()).val();
-  assert.equal(state.inventory['milk:standard'], 0);
+  assert.equal(state.inventory['milk:standard'], 1);
   assert.equal(Object.keys(state.orders).length, 2);
-  assert.equal(Object.values(state.orders).filter((order) => order.status === 'accepted').length, 1);
-  console.log('Concurrent Firebase transactions deduplicated checkout and protected the final stock unit.');
+  assert.equal(Object.values(state.orders).filter((order) => order.status === 'accepted').length, 2);
+  console.log('Concurrent Firebase transactions deduplicated checkout and prevented duplicate acceptance without stock tracking.');
 } finally {
   for (const app of apps) await deleteApp(app);
 }

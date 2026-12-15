@@ -18,13 +18,34 @@ import {
   download,
 } from './core.js';
 const root = document.querySelector('#app'),
-  ownerPage = location.pathname.startsWith('/owner');
+  ownerPage = true;
 let unsubscribe;
+let pages = {}, viewGeneration = 0;
+const pagedTab = () => ({ Orders:'orders', Products:'products' })[tab];
+const activeOrder = o => ['pending','revision','accepted','preparing','ready','out_for_delivery'].includes(o.status);
+async function fetchPage(kind, cursor = null, append = false) {
+  const generation = viewGeneration;
+  const result = await api('staffPage?kind=' + kind + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+  if (generation !== viewGeneration) return;
+  const previous = append ? pages[kind]?.rows || [] : [];
+  pages[kind] = { rows: [...new Map([...previous, ...result.rows].map(r => [r.id,r])).values()], next: result.next };
+}
+function morePage(kind) {
+  const p = pages[kind];
+  return p?.next ? button('Load more', run(async () => { await fetchPage(kind,p.next,true); render(); })) : null;
+}
+let addingProduct = false;
+function goTab(name, openEditor = false) {
+  addingProduct = name === 'Products' && openEditor === true;
+  tab = name; viewGeneration++; render(); window.scrollTo(0,0);
+  if (['Orders','Products','Customers','Owner'].includes(name)) void refresh().catch(e => notice(e.message));
+}
 let state,
   session,
-  tab = 'Orders',
+  tab = 'Dashboard',
   known = new Set(),
   audio,
+  ownerSoundEnabled = false,
   openedOrder;
 const formButton = (label) => el('button', { class: 'primary', type: 'submit' }, label);
 const textarea = (name, value = '', attrs = {}) => el('textarea', { name, ...attrs }, value);
@@ -43,10 +64,12 @@ function form(label, submit, ...fields) {
   return node;
 }
 async function refresh(renderNow = true) {
-  const next = await api('dashboard');
+  const generation = viewGeneration;
+  const next = await api('dashboard' + (['Customers','Owner'].includes(tab) ? '?full=1' : ''));
+  if (generation !== viewGeneration) return;
   if (ownerPage && next.role !== 'owner') throw Error('Owner access required.');
   const newOrders = list(next.orders).filter((o) => !known.has(o.id) && o.status === 'pending');
-  if (state && newOrders.length && audio) {
+  if (state && newOrders.length && audio && (!ownerPage || ownerSoundEnabled)) {
     const beep = audio.createOscillator(),
       gain = audio.createGain();
     gain.gain.value = 0.08;
@@ -57,6 +80,8 @@ async function refresh(renderNow = true) {
   }
   known = new Set(list(next.orders).map((o) => o.id));
   state = next;
+  if (renderNow && pagedTab()) await fetchPage(pagedTab());
+  if (generation !== viewGeneration) return;
   if (renderNow) render();
   else updateCounts();
   if (!unsubscribe && session.watch) unsubscribe = await session.watch('staff', () => void syncStaff());
@@ -78,31 +103,73 @@ function updateCounts() {
     orders.filter((o) => o.cancellationRequested).length +
     ' cancellation requests';
 }
-function signIn() {
-  root.replaceChildren(
-    panel(
-      ownerPage ? 'Owner sign-in' : 'Admin sign-in',
-      form(
-        'Sign in',
-        async (data) => {
-          await session.signIn(data.email, data.password);
-          try {
-            await refresh();
-            notice('');
-          } catch (error) {
-            await session.signOut();
-            throw error;
-          }
-        },
-        field('Email', input('email', '', { type: 'email', autocomplete: 'username', required: true })),
-        field(
-          'Password',
-          input('password', '', { type: 'password', autocomplete: 'current-password', required: true }),
-        ),
-      ),
-    ),
-  );
+function ownerIcon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
+  const paths = {
+    plus: ['M12 5v14', 'M5 12h14'],
+    upload: ['M12 16V3', 'M7 8l5-5 5 5', 'M4 16v4h16v-4'],
+    refresh: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
+    sound: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9a4 4 0 0 1 0 6', 'M19 6a8 8 0 0 1 0 12'],
+    mute: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9l6 6', 'M22 9l-6 6'],
+    profile: ['M4 21v-2a8 8 0 0 1 16 0v2', 'M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0'],
+  };
+  for (const d of paths[name]) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
 }
+function ownerOrderControls() {
+  const sound = el('button', { type: 'button', class: 'secondary owner-icon-action' });
+  function updateSound() {
+    const label = ownerSoundEnabled ? 'Mute order alerts' : 'Enable order alerts';
+    sound.setAttribute('aria-label', label);
+    sound.setAttribute('title', label);
+    sound.setAttribute('aria-pressed', String(ownerSoundEnabled));
+    sound.replaceChildren(ownerIcon(ownerSoundEnabled ? 'sound' : 'mute'));
+  }
+  sound.addEventListener('click', run(async () => {
+    if (ownerSoundEnabled) {
+      ownerSoundEnabled = false;
+      await audio?.suspend();
+    } else {
+      audio ??= new AudioContext();
+      await audio.resume();
+      ownerSoundEnabled = true;
+    }
+    updateSound();
+    notice(ownerSoundEnabled ? 'Order alerts on' : 'Order alerts muted');
+  }));
+  updateSound();
+  return el('div', { class: 'row owner-overview-actions owner-order-controls', role: 'group', 'aria-label': 'Order controls' },
+    el('button', { type: 'button', class: 'secondary owner-icon-action', 'aria-label': 'Refresh', title: 'Refresh orders', onclick: run(async () => refresh()) }, ownerIcon('refresh')),
+    sound);
+}
+function signIn() {
+  root.dataset.staffView = 'signin';
+  if (session.preview) {
+    root.replaceChildren(panel('Development demo — mock data only', button('Enter owner demo', run(async () => { await session.signIn('owner@demo.invalid', ''); await refresh(); }), 'primary')));
+    return;
+  }
+  if (ownerPage) {
+    root.replaceChildren(el('section', { class: 'panel stack welcome-screen owner-welcome' },
+      el('img', { src: '/icons/sunny-192.png', alt: '', width: 80, height: 80 }),
+      el('h1', {}, 'Owner sign-in'),
+      el('p', { class: 'muted' }, 'Manage your Sunny Store. Authorized owner accounts only.'),
+      form('Sign in', async (data) => {
+        await session.signIn(data.email, data.password);
+        try { await refresh(); notice(''); }
+        catch (error) { await session.signOut(); throw error; }
+      },
+        field('Email', input('email', '', { type: 'email', autocomplete: 'username', required: true })),
+        field('Password', input('password', '', { type: 'password', autocomplete: 'current-password', required: true }))),
+      el('a', { class: 'owner-entry-link owner-back-shopping', href: '/' }, 'Back to shopping')));
+    return;
+  }
+}
+
 function orderView(order) {
   const action = (label, type, data = {}) =>
     button(
@@ -121,13 +188,11 @@ function orderView(order) {
     el(
       'summary',
       { class: 'staff-order-summary' },
-      order.id.slice(0, 8) +
-        ' · ' +
-        (order.name || 'Deleted customer') +
-        ' · ' +
-        status(order.status) +
-        ' · ' +
-        money(order.total),
+      el('span', { class: 'order-summary-name' }, order.name || 'Deleted customer'),
+      ' · ',
+      el('span', { class: 'order-summary-status', 'data-status': order.status }, status(order.status)),
+      ' · ',
+      el('span', { class: 'order-summary-amount' }, money(order.total)),
     ),
   );
   details.append(
@@ -215,7 +280,7 @@ function orderView(order) {
                 ...(price ? { unitPrice: paise(price) } : {}),
               };
             });
-            await save('revise', { id: order.id, lines, deliveryFee: paise(data.fee), reason: data.reason });
+            await save('revise', { id: order.id, lines, deliveryFee: paise(data.fee || 0), reason: data.reason });
           },
           listNode,
           button('Add line', () => addLine()),
@@ -249,13 +314,7 @@ function orderView(order) {
     details.append(
       form(
         'Approve cancellation',
-        async (data, node) =>
-          save('resolveCancellation', {
-            id: order.id,
-            approve: true,
-            restoreStock: node.elements.restore.checked,
-          }),
-        el('label', {}, checked('restore', true), 'Restore eligible stock'),
+        async () => save('resolveCancellation', { id: order.id, approve: true }),
       ),
       action('Decline cancellation', 'resolveCancellation', { approve: false }),
     );
@@ -319,7 +378,22 @@ function productEditor(product = {}) {
   const variants = el('div', { class: 'stack' }),
     images = (product.images || []).filter(Boolean);
   const preview = el('div', { class: 'row' }),
-    files = input('uploads', '', { type: 'file', accept: 'image/*', multiple: true });
+    files = input('uploads', '', { type: 'file', accept: 'image/*', multiple: true }),
+    camera = input('camera', '', { type: 'file', accept: 'image/*', capture: 'environment' });
+  const pendingImages = [];
+  const pendingPreview = el('div', { class: 'stack' });
+  function showPending() {
+    pendingPreview.replaceChildren(...pendingImages.map((file, i) =>
+      el('div', { class: 'row between' }, el('span', {}, file.name),
+        button('Remove selected image ' + (i + 1), () => { pendingImages.splice(i, 1); showPending(); }))));
+  }
+  for (const picker of [files, camera]) picker.addEventListener('change', () => {
+    const chosen = [...picker.files];
+    picker.value = '';
+    if (images.length + pendingImages.length + chosen.length > 3) { notice('Use up to three images.'); return; }
+    pendingImages.push(...chosen);
+    showPending();
+  });
   function showImages() {
     preview.replaceChildren(
       ...images.map((url, i) =>
@@ -340,15 +414,19 @@ function productEditor(product = {}) {
     const type = select(
       'type',
       [
-        ['packaged', 'Packaged'],
-        ['loose', 'Loose'],
+        ['packaged', 'Packet product'],
+        ['loose', 'Loose product'],
       ],
       v.type || 'packaged',
     );
+    const minimum = field('Minimum purchase weight (g)', number('min', v.min || 1, { min: 1 }));
+    const updateType = () => { minimum.hidden = type.value !== 'loose'; minimum.querySelector('input').disabled = minimum.hidden; };
+    type.addEventListener('change', updateType);
+    updateType();
     const row = el(
       'fieldset',
       { class: 'stack' },
-      field('Variant label', input('label', v.label, { required: true, maxlength: 70 })),
+      field('Pack size / Weight', input('label', v.label, { required: true, maxlength: 70, placeholder: 'e.g. 500 g, 1 kg, Loose' })),
       field('Type', type),
       field(
         'Price (₹ per package or kilogram)',
@@ -358,14 +436,11 @@ function productEditor(product = {}) {
         'Offer price (₹, optional)',
         number('offer', v.offer == null ? '' : v.offer / 100, { min: 0.01, step: 0.01, required: false }),
       ),
-      field('Minimum loose weight (g)', number('min', v.min || 1, { min: 1 })),
-      field('Package weight for shared stock (g)', number('grams', v.grams || 1, { min: 1 })),
-      field('Initial stock (pieces or grams)', number('stock', 0)),
-      el('label', {}, checked('shared', v.shared), 'Use shared bulk stock'),
+      minimum,
       el('label', {}, checked('enabled', v.enabled !== false), 'Available to customers'),
     );
     row.dataset.variant = v.id || crypto.randomUUID();
-    row.append(button('Remove variant', () => row.remove()));
+    row.append(button('Remove size', () => row.remove()));
     variants.append(row);
   }
   const existing = list(product.variants);
@@ -375,7 +450,7 @@ function productEditor(product = {}) {
   return form(
     'Save product',
     async (data, node) => {
-      const imageFiles = [...files.files];
+      const imageFiles = [...pendingImages];
       if (images.length + imageFiles.length > 3) throw Error('Use up to three images.');
       const lines = [...variants.children].map((row) => {
         const value = (name) => row.querySelector('[name=' + name + ']').value;
@@ -386,10 +461,7 @@ function productEditor(product = {}) {
           price: paise(value('price')),
           offer: value('offer') ? paise(value('offer')) : null,
           type: value('type'),
-          min: Number(value('min')),
-          grams: Number(value('grams')),
-          stock: Number(value('stock')),
-          shared: ticked('shared'),
+          min: value('type') === 'loose' ? Number(value('min')) : 1,
           enabled: ticked('enabled'),
         };
       });
@@ -418,28 +490,84 @@ function productEditor(product = {}) {
     field('Description', textarea('description', product.description || '', { maxlength: 1500 })),
     field('Search keywords', input('keywords', product.keywords, { maxlength: 500 })),
     preview,
-    field('Upload images (up to 3 total)', files),
+    el('div', { class: 'product-image-choices' }, field('Choose image files', files), field('Take photo (camera)', camera)),
+    el('p', { class: 'muted' }, 'Up to three images in total.'),
+    pendingPreview,
     el('label', {}, checked('available', product.enabled !== false), 'Product enabled'),
     variants,
-    button('Add variant', () => addVariant()),
+    button('Add another size', () => addVariant()),
   );
 }
+function parseProductCSV(text) {
+  const records = []; let row = [], cell = '', quoted = false, closed = false, invalid = false;
+  text = text.replace(/^\uFEFF/, '');
+  const finishCell = () => { row.push(cell.trim()); cell = ''; closed = false; };
+  const finishRow = () => { finishCell(); if (row.some(Boolean) || invalid) records.push(invalid ? null : row); row = []; invalid = false; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') { quoted = false; closed = true; }
+      else cell += c;
+    } else if (c === ',') finishCell();
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; finishRow(); }
+    else if (c === '"' && !cell && !closed) quoted = true;
+    else if (closed || c === '"') { if (c.trim()) invalid = true; }
+    else cell += c;
+  }
+  if (quoted) invalid = true;
+  if (cell || row.length || invalid || closed) finishRow();
+  const aliases = { 'product name':'name', product:'name', name:'name', category:'category', type:'type', 'product type':'type', size:'size', 'pack size':'size', 'pack size / selling unit':'size', variant:'size', price:'price', 'price inr':'price', 'offer price':'offer', 'offer inr':'offer', 'minimum weight':'min', 'minimum weight (g)':'min', description:'description', 'image url':'image' };
+  const header = records.shift()?.map(v => aliases[v.toLowerCase()] || '');
+  if (!header || ['name','category','type','size','price'].some(k => !header.includes(k)) || new Set(header.filter(Boolean)).size !== header.filter(Boolean).length) throw Error('CSV requires Product Name, Category, Type, Size and Price columns.');
+  if (!records.length || records.length > 500) throw Error('Choose a CSV with 1 to 500 product rows.');
+  return records.map(r => r && r.length === header.length ? Object.fromEntries(header.map((k,i) => [k,r[i]]).filter(([k]) => k)) : null);
+}
+function productActions() {
+  const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
+  const editor = el('section', { class:'panel stack', hidden:!addingProduct }, el('h2', {}, 'Add new item'),
+    list(state.categories).length ? productEditor() : el('p', {}, 'Create a category first.'));
+  const importButton = el('button', { type:'button', class:'secondary product-action', onclick:() => picker.click() }, ownerIcon('upload'), 'Import CSV');
+  picker.addEventListener('change', run(async () => {
+    const file = picker.files[0]; picker.value = '';
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name) || file.size > 95000) throw Error('Choose a CSV file smaller than 95 KB.');
+    const rows = parseProductCSV(await file.text());
+    if (!window.confirm('Import ' + rows.length + ' CSV rows? Invalid and duplicate rows will be discarded.')) return;
+    importButton.disabled = true;
+    try {
+      const result = await api('importProducts', { rows });
+      await refresh();
+      window.scrollTo(0,0);
+      notice(result.discarded + ' rows discarded');
+    } finally { importButton.disabled = false; }
+  }));
+  return [el('div', { class:'product-actions' },
+    el('button', { type:'button', class:'secondary product-action', onclick:() => { addingProduct = editor.hidden; editor.hidden = !addingProduct; } }, ownerIcon('plus'), 'Add New Item'), importButton, picker), editor];
+}
+function productSummary(p) {
+  const options = list(p.variants).filter(v => v.enabled !== false);
+  const prices = options.map(v => v.offer ?? v.price).filter(Number.isFinite);
+  const stateLabel = p.deleted ? 'Deleted' : !p.enabled ? 'Disabled' : !options.length ? 'No active options' : '';
+  const label = options.length === 1 ? options[0].label : options.length + ' options';
+  const price = prices.length ? (prices.length > 1 ? 'From ' : '') + money(Math.min(...prices)) : '';
+  return el('summary', { class: 'inventory-summary' },
+    el('strong', {}, p.name),
+    el('span', {}, [stateLabel || label, price].filter(Boolean).join(' · ')));
+}
+
 function products() {
   return [
-    panel(
-      'Add product',
-      list(state.categories).length
-        ? el('details', {}, el('summary', {}, 'New product'), productEditor())
-        : el('p', {}, 'Create a category first.'),
-    ),
-    ...list(state.products).map((p) =>
+    ...productActions(),
+    el('h2', {}, 'List of Products'),
+    ...((pages.products?.rows) || []).map((p) =>
       el(
         'article',
         { class: 'panel' },
         el(
           'details',
           {},
-          el('summary', {}, p.name + (p.deleted ? ' · Deleted' : p.enabled ? '' : ' · Disabled')),
+          productSummary(p),
           productEditor(p),
           button(
             p.deleted ? 'Recover product' : 'Soft-delete product',
@@ -448,118 +576,17 @@ function products() {
         ),
       ),
     ),
+    !pages.products ? el('p', { class:'muted' }, 'Loading products…') : null,
+    morePage('products'),
   ];
 }
 function categories() {
-  const editor = (c) =>
-    form(
-      c.id ? 'Save category' : 'Create category',
-      async (data, node) =>
-        save('category', {
-          id: c.id,
-          name: data.name,
-          position: Number(data.position),
-          enabled: node.elements.enabled.checked,
-        }),
-      field('Category name', input('name', c.name, { required: true, maxlength: 80 })),
-      field('Display position', number('position', c.position || 0)),
-      el('label', {}, checked('enabled', c.enabled !== false), 'Enabled'),
-    );
+  const categories = list(state.categories).sort((a, b) => a.position - b.position);
   return [
-    panel('Add category', editor({})),
-    ...list(state.categories)
-      .sort((a, b) => a.position - b.position)
-      .map((c) => panel(c.name, editor(c))),
-  ];
-}
-function inventory() {
-  const rows = el('div', { class: 'stack' });
-  const variants = list(state.products).flatMap((p) =>
-    list(p.variants).map((v) => ({
-      p,
-      v,
-      key: p.id + '/' + v.id,
-      stock: p.id + ':' + (v.shared ? 'bulk' : v.id),
-    })),
-  );
-  function addRow() {
-    const row = el(
-      'fieldset',
-      {},
-      field(
-        'Variant',
-        select(
-          'variant',
-          variants.map(({ p, v, key, stock }) => [
-            key,
-            p.name +
-              ' · ' +
-              v.label +
-              ' · ' +
-              (state.inventory?.[stock] || 0) +
-              (v.shared || v.type === 'loose' ? ' g' : ' pieces'),
-          ]),
-        ),
-      ),
-      field(
-        'Stock operation',
-        select('mode', [
-          ['add', 'Add'],
-          ['reduce', 'Reduce'],
-          ['set', 'Set'],
-        ]),
-      ),
-      field('Stock quantity (optional)', number('quantity', '', { required: false })),
-      field('New price (₹, optional)', number('price', '', { required: false, min: 0.01, step: 0.01 })),
-    );
-    row.append(button('Remove change', () => row.remove()));
-    rows.append(row);
-  }
-  if (variants.length) addRow();
-  return [
-    panel(
-      'Stock and bulk price changes',
-      variants.length
-        ? form(
-            'Apply changes',
-            async () => {
-              const changes = [...rows.children]
-                .map((row) => {
-                  const value = (name) => row.querySelector('[name=' + name + ']').value;
-                  const [product, variant] = value('variant').split('/');
-                  return {
-                    product,
-                    variant,
-                    mode: value('mode'),
-                    ...(value('quantity') ? { quantity: Number(value('quantity')) } : {}),
-                    ...(value('price') ? { price: paise(value('price')) } : {}),
-                  };
-                })
-                .filter((c) => c.quantity !== undefined || c.price !== undefined);
-              await save('bulk', { changes });
-            },
-            rows,
-            button('Add another change', addRow),
-          )
-        : el('p', {}, 'Create a product first.'),
-    ),
-    panel(
-      'Stock history',
-      ...list(state.inventoryTransactions)
-        .sort((a, b) => b.at - a.at)
-        .slice(0, 50)
-        .map((entry) =>
-          el(
-            'p',
-            {},
-            orderTime(entry.at) +
-              ' · ' +
-              Object.entries(entry.changes || {})
-                .map(([id, delta]) => id + ' ' + (delta > 0 ? '+' : '') + delta)
-                .join(', '),
-          ),
-        ),
-    ),
+    panel('Add category', form('Add category', async data => save('category', { name: data.name }),
+      field('Category name', input('name', '', { required: true, maxlength: 80 })))),
+    panel('Existing categories', el('ul', { class: 'simple-category-list' },
+      categories.map(c => el('li', {}, c.name)))),
   ];
 }
 function customers() {
@@ -569,14 +596,37 @@ function customers() {
       'aria-label': 'Search customers',
     }),
     results = el('div');
+  const normalizeName = name => String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-IN');
+  const normalizePhone = phone => {
+    const digits = String(phone || '').replace(/\D/g, '');
+    return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  };
+  const groups = new Map();
+  for (const [uid, c] of Object.entries(state.customers || {})) {
+    const name = normalizeName(c.name), phone = normalizePhone(c.phone);
+    // Never combine incomplete identities simply because a field is missing.
+    const key = JSON.stringify(name && phone ? [name, phone] : ['uid', uid]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { customer: c, uids: new Set() };
+      groups.set(key, group);
+    }
+    group.uids.add(uid);
+    if (Number(c.consentAt || 0) >= Number(group.customer.consentAt || 0)) group.customer = c;
+  }
   function show() {
+    const term = search.value.trim().toLocaleLowerCase('en-IN');
+    const digits = term.replace(/\D/g, '');
+    const phoneSearch = digits && /^[+\d\s()-]+$/.test(term);
     results.replaceChildren(
-      ...Object.entries(state.customers || {})
-        .filter(([, c]) => (c.name + ' ' + c.phone).toLowerCase().includes(search.value.toLowerCase()))
-        .map(([uid, c]) =>
+      ...[...groups.values()]
+        .filter(({ customer: c }) => !term ||
+          (c.name + ' ' + c.phone).toLocaleLowerCase('en-IN').includes(term) ||
+          (phoneSearch && normalizePhone(c.phone).includes(normalizePhone(term))))
+        .map(({ customer: c, uids }) =>
           el(
             'details',
-            { class: 'panel' },
+            { class: 'panel customer-record' },
             el('summary', {}, c.name + ' · ' + c.phone),
             el('p', {}, c.address),
             linkWhatsApp(c.phone, 'Hello from Sunny Store'),
@@ -584,10 +634,8 @@ function customers() {
               'ul',
               {},
               overview()
-                .filter((o) => o.uid === uid)
-                .map((o) =>
-                  el('li', {}, o.id.slice(0, 8) + ' · ' + status(o.status) + ' · ' + money(o.total)),
-                ),
+                .filter(o => uids.has(o.uid))
+                .map(o => el('li', {}, o.id.slice(0, 8) + ' · ' + status(o.status) + ' · ' + money(o.total))),
             ),
           ),
         ),
@@ -727,53 +775,6 @@ function owner() {
   const backup = input('backup', '', { type: 'file', accept: '.json,application/json', required: true });
   return [
     panel(
-      'Administrators',
-      el(
-        'p',
-        {},
-        'Create the email/password account in Firebase Authentication, then grant access using its UID.',
-      ),
-      ...Object.entries(state.userRoles || {}).map(([uid, role]) =>
-        el(
-          'div',
-          { class: 'row' },
-          uid + ' · ' + role,
-          role === 'admin'
-            ? button(
-                'Revoke',
-                run(async () => save('manageAdmin', { uid, enabled: false })),
-              )
-            : null,
-        ),
-      ),
-      form(
-        'Grant admin access',
-        async (data) => save('manageAdmin', { uid: data.uid, enabled: true }),
-        field('Firebase user UID', input('uid', '', { required: true })),
-      ),
-    ),
-    panel(
-      'Activity log',
-      ...list(state.activityLogs)
-        .sort((a, b) => b.at - a.at)
-        .slice(0, 100)
-        .map((entry) =>
-          el(
-            'p',
-            {},
-            orderTime(entry.at) +
-              ' · ' +
-              entry.role +
-              ' ' +
-              entry.actor +
-              ' · ' +
-              entry.action +
-              ' ' +
-              entry.target,
-          ),
-        ),
-    ),
-    panel(
       'Customer deletion requests',
       ...list(state.deletionRequests).map((request) =>
         el(
@@ -863,16 +864,39 @@ function owner() {
     ),
   ];
 }
+function dashboard() {
+  const orders = overview();
+  const metric = (label, value) => el('div', { class: 'panel staff-metric' },
+    el('span', { class: 'muted' }, label), el('strong', { class: 'metric' }, String(value)));
+  const go = goTab;
+  return [
+    el('div', { class: 'staff-metrics' },
+      metric('Pending orders', orders.filter(o => o.status === 'pending').length),
+      metric('Accepted orders', orders.filter(o => o.status === 'accepted').length),
+      metric('Completed orders', Object.values(state.dailyAnalytics || {}).reduce((sum,d) => sum + (d.count || 0),0)),
+      metric('Awaiting confirmation', orders.filter(o => o.status === 'revision').length)),
+    el('section', { class: 'panel stack' }, el('h2', {}, 'Quick actions'),
+      el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products', true), 'primary'),
+        button('View orders', () => go('Orders')))),
+    el('h2', {}, 'Recent orders'),
+    ...orders.slice(0, 5).map(orderView),
+    orders.length ? null : el('p', {}, 'No orders yet.'),
+  ];
+}
 function render() {
+  root.dataset.staffView = 'dashboard';
   const tabs = {
+    Dashboard: dashboard,
     Orders: () => [
-      el('h2', {}, 'Orders'),
-      ...overview().map(orderView),
-      overview().length ? null : el('p', {}, 'No orders yet.'),
+      ...overview().filter(activeOrder).map(orderView),
+      el('h2', {}, 'Order history'),
+      ...(pages.orders?.rows || []).filter(o => !activeOrder(o)).map(orderView),
+      !pages.orders ? el('p', { class:'muted' }, 'Loading order history…') : null,
+      morePage('orders'),
+      pages.orders && !overview().length && !pages.orders.rows.length ? el('p', {}, 'No orders yet.') : null,
     ],
     Products: products,
     Categories: categories,
-    Inventory: inventory,
     Customers: customers,
     Analytics: analytics,
   };
@@ -880,8 +904,44 @@ function render() {
     tabs.Settings = settings;
     tabs.Owner = owner;
   }
+  const goOwner = goTab;
+  const signOutOwner = run(async () => {
+    unsubscribe?.();
+    unsubscribe = undefined;
+    await session.signOut();
+    state = undefined;
+    pages = {}; viewGeneration++;
+    known.clear();
+    openedOrder = undefined;
+    tab = 'Dashboard';
+    localStorage.removeItem('sunny.onboardedV2');
+    location.assign('/');
+  });
+  const ownerMenu = ownerPage ? el('dialog', { class: 'profile-drawer owner-menu', 'aria-label': 'Owner menu' }) : null;
+  const ownerToggle = ownerPage ? el('button', { type: 'button', class: 'profile-toggle', 'aria-label': 'Open owner menu', 'aria-haspopup': 'dialog', onclick: () => ownerMenu.showModal() }, '◉') : null;
+  if (ownerPage) {
+    const header = document.querySelector('header .top');
+    header.querySelector('.owner-header-toggle')?.remove();
+    ownerToggle.replaceChildren(ownerIcon('profile'));
+    ownerToggle.classList.add('owner-header-toggle');
+    header.append(ownerToggle);
+    ownerMenu.append(
+      el('div', { class: 'profile-drawer-heading row between' }, el('h2', {}, 'Owner account'),
+        el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close owner menu', onclick: () => ownerMenu.close() }, '×')),
+      el('section', { class: 'profile-menu-identity' }, el('strong', {}, 'Store owner'), el('p', { class: 'muted' }, 'Manage your shop')),
+      el('nav', { class: 'profile-menu-links', 'aria-label': 'Owner options' },
+        ...['Categories', 'Customers', 'Settings', 'Owner'].map(name =>
+          button(name, () => { ownerMenu.close(); goOwner(name); }, 'profile-menu-item'))),
+      button('Sign out', signOutOwner, 'secondary'),
+      el('a', { class: 'owner-entry-link owner-back-shopping', href: '/' }, 'Back to shopping'));
+    ownerMenu.addEventListener('click', event => {
+      if (event.target !== ownerMenu) return;
+      const r = ownerMenu.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) ownerMenu.close();
+    });
+  }
   root.replaceChildren(
-    el(
+    !ownerPage ? el(
       'div',
       { class: 'dashboard-heading row between' },
       el('h1', {}, ownerPage ? 'Owner dashboard' : 'Staff dashboard'),
@@ -892,11 +952,13 @@ function render() {
           unsubscribe = undefined;
           await session.signOut();
           state = undefined;
-          tab = 'Orders';
-          signIn();
+    pages = {}; viewGeneration++;
+          tab = 'Dashboard';
+          if (ownerPage) { localStorage.removeItem('sunny.onboardedV2'); location.assign('/'); }
+          else signIn();
         }),
       ),
-    ),
+    ) : el('h1', { class: 'owner-visually-hidden' }, 'Owner dashboard'),
     el(
       'div',
       { class: 'workspace' },
@@ -905,14 +967,11 @@ function render() {
         { class: 'workspace-sidebar', 'aria-label': 'Staff navigation' },
         el(
           'nav',
-          { class: 'section-nav', 'aria-label': 'Dashboard sections' },
+          { class: 'section-nav staff-section-nav', 'aria-label': 'Dashboard sections' },
           Object.keys(tabs).map((name) =>
             button(
               name,
-              () => {
-                tab = name;
-                render();
-              },
+              () => goTab(name),
               tab === name ? 'primary' : 'secondary',
             ),
           ),
@@ -921,7 +980,7 @@ function render() {
       el(
         'section',
         { class: 'workspace-content', 'aria-label': tab },
-        el(
+        ownerPage ? (tab === 'Dashboard' ? ownerOrderControls() : null) : el(
           'section',
           { class: 'panel dashboard-status' },
           el('p', { id: 'live-counts', 'aria-live': 'polite' }),
@@ -946,12 +1005,17 @@ function render() {
         ...(tabs[tab] || tabs.Orders)().filter(Boolean),
       ),
     ),
+    ...(ownerPage ? [ownerMenu, el('nav', { class: 'owner-bottom-nav', 'aria-label': 'Owner mobile navigation' },
+      ...[['Dashboard','⌂'],['Orders','▤'],['Products','▣'],['Analytics','▥']].map(([name, symbol]) =>
+        el('button', { type: 'button', class: tab === name ? 'mobile-nav-active' : '', 'aria-current': tab === name ? 'page' : null, onclick: () => goOwner(name) }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, symbol), name)),
+      el('button', { type: 'button', onclick: () => ownerMenu.showModal() }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, '☰'), 'More'))] : []),
   );
   updateCounts();
 }
 async function start() {
   try {
     session = await authSession();
+    if (session.preview) { const banner = el('p', {class:'panel', role:'status'}, 'DEVELOPMENT DEMO — mock data only'); root.before(banner); }
     if (session.user() && !session.user().isAnonymous) await refresh();
     else signIn();
   } catch (error) {
@@ -967,7 +1031,7 @@ async function syncStaff() {
     const editing =
       document.activeElement?.closest('input,textarea,select,button') ||
       document.querySelector('details[open]');
-    await refresh(tab === 'Orders' && !editing);
+    await refresh(['Dashboard', 'Orders'].includes(tab) && !editing);
   } catch (error) {
     notice(error.message);
   }

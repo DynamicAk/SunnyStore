@@ -13,8 +13,8 @@ function fixture() {
     state = copy;
     return result;
   }
-  apply(admin, 'category', { id: 'pantry', name: 'Pantry', position: 1, enabled: true });
-  apply(admin, 'product', {
+  apply(owner, 'category', { id: 'pantry', name: 'Pantry', position: 1, enabled: true });
+  apply(owner, 'product', {
     id: 'rice',
     name: 'Basmati rice',
     category: 'pantry',
@@ -65,7 +65,7 @@ describe('order rules', () => {
       order = f.place();
     expect(f.place()).toEqual(order);
     expect(f.state().orders[order.id].subtotal).toBe(13000);
-    expect(f.state().inventory['rice:bulk']).toBe(10000);
+    expect(f.state().inventory['rice:bulk']).toBeUndefined();
     expect(dashboard(f.state(), { uid: 'other', provider: 'anonymous' }).orders).toEqual([]);
     expect(catalog(f.state()).products[0].variants[0]).not.toHaveProperty('shared');
     expect(catalog(f.state())).not.toHaveProperty('inventory');
@@ -75,59 +75,67 @@ describe('order rules', () => {
     expect(() => f.place({ fulfilment: 'delivery', address: 'Test address' })).toThrow('₹500');
     const lines = [{ product: 'rice', variant: 'loose', quantity: 6500 }];
     const { id } = f.place({ fulfilment: 'delivery', address: 'Test address', lines });
-    f.apply(admin, 'revise', { id, lines, deliveryFee: 5000, reason: 'Distance' });
-    expect(() => f.apply(admin, 'accept', { id, radiusVerified: true })).toThrow('pending');
+    f.apply(owner, 'revise', { id, lines, deliveryFee: 5000, reason: 'Distance' });
+    expect(() => f.apply(owner, 'accept', { id, radiusVerified: true })).toThrow('pending');
     const proposal = f.state().orders[id].proposal.id;
     expect(() => f.apply(customer, 'confirm', { id, proposal: 'old' })).toThrow('no longer current');
     f.apply(customer, 'confirm', { id, proposal });
-    expect(() => f.apply(admin, 'accept', { id })).toThrow('10 km');
-    f.apply(admin, 'accept', { id, radiusVerified: true });
+    expect(() => f.apply(owner, 'accept', { id })).toThrow('10 km');
+    f.apply(owner, 'accept', { id, radiusVerified: true });
     expect(f.state().orders[id].total).toBe(57000);
-    expect(f.state().inventory['rice:bulk']).toBe(3500);
+    expect(f.state().inventory['rice:bulk']).toBeUndefined();
   });
-  it('deducts shared inventory once and restores it once after cancellation', () => {
-    const f = fixture(),
-      { id } = f.place();
-    f.apply(admin, 'accept', { id });
-    expect(f.state().inventory['rice:bulk']).toBe(8500);
-    expect(() => f.apply(admin, 'accept', { id })).toThrow('pending');
+  it('accepts without stock and preserves legacy inventory when cancelling', () => {
+    const f = fixture(), { id } = f.place();
+    f.apply(owner, 'bulk', { changes: [{ product: 'rice', variant: 'bag', mode: 'set', quantity: 0 }] });
+    const before = structuredClone(f.state().inventory);
+    f.apply(owner, 'accept', { id });
+    expect(f.state().orders[id].status).toBe('accepted');
+    expect(() => f.apply(owner, 'accept', { id })).toThrow('pending');
     f.apply(customer, 'cancel', { id });
-    f.apply(admin, 'resolveCancellation', { id, approve: true, restoreStock: true });
-    expect(() => f.apply(admin, 'resolveCancellation', { id, approve: true, restoreStock: true })).toThrow(
-      'No cancellation',
-    );
-    expect(f.state().inventory['rice:bulk']).toBe(10000);
+    f.apply(owner, 'resolveCancellation', { id, approve: true, restoreStock: true });
+    expect(f.state().inventory).toEqual(before);
+    expect(() => f.apply(owner, 'resolveCancellation', { id, approve: true })).toThrow('No cancellation');
   });
-  it('keeps active zero-stock products orderable and rejects negative stock on acceptance', () => {
+  it('does not require customer approval for an unchanged order', () => {
+    const f = fixture(), { id } = f.place();
+    expect(() => f.apply(owner, 'revise', { id, lines: f.lines, deliveryFee: 0 })).toThrow('No order changes');
+    f.apply(owner, 'accept', { id });
+    expect(f.state().orders[id].status).toBe('accepted');
+  });
+  it('creates products without stock and assigns category position automatically', () => {
     const f = fixture();
-    f.apply(admin, 'bulk', { changes: [{ product: 'rice', variant: 'bag', mode: 'set', quantity: 0 }] });
-    const { id } = f.place();
-    expect(() => f.apply(admin, 'accept', { id })).toThrow('Insufficient');
-    expect(f.state().orders[id].status).toBe('pending');
+    f.apply(owner, 'category', { id: 'snacks', name: 'Snacks' });
+    f.apply(owner, 'product', { id: 'chips', name: 'Chips', category: 'snacks', enabled: true,
+      variants: [{ id: 'small', label: '50 g', type: 'packaged', price: 1000, enabled: true }] });
+    expect(f.state().categories.snacks.position).toBe(2);
+    expect(f.state().products.chips.variants.small.min).toBe(1);
+    expect(f.state().inventory['chips:small']).toBeUndefined();
   });
   it('records completed order value once and supports authorised anonymization', () => {
     const f = fixture(),
       { id } = f.place();
     f.apply(customer, 'requestDeletion', {});
     expect(() => f.apply(owner, 'processDeletion', { uid: 'buyer' })).toThrow('active');
-    f.apply(admin, 'accept', { id });
-    for (const status of ['preparing', 'ready', 'completed']) f.apply(admin, 'status', { id, status });
-    expect(() => f.apply(admin, 'status', { id, status: 'completed' })).toThrow('transition');
+    f.apply(owner, 'accept', { id });
+    for (const status of ['preparing', 'ready', 'completed']) f.apply(owner, 'status', { id, status });
+    expect(() => f.apply(owner, 'status', { id, status: 'completed' })).toThrow('transition');
     expect(Object.values(f.state().dailyAnalytics)[0]).toMatchObject({ count: 1, value: 13000 });
     expect(() => f.apply(admin, 'processDeletion', { uid: 'buyer' })).toThrow('Access denied');
     f.apply(owner, 'processDeletion', { uid: 'buyer' });
     expect(f.state().orders[id]).not.toHaveProperty('phone');
     expect(f.state().orders[id].lines).toHaveLength(2);
-    expect(Object.values(f.state().activityLogs).at(-1).action).toBe('processDeletion');
+    expect(f.state()).not.toHaveProperty('activityLogs');
   });
   it('enforces staff and owner permissions', () => {
     const f = fixture();
     expect(() => f.apply(customer, 'bulk', {})).toThrow('Access denied');
     expect(() => f.apply(admin, 'settings', { accepting: false })).toThrow('Access denied');
-    f.apply(owner, 'manageAdmin', { uid: 'other', enabled: true });
-    expect(() => f.apply(owner, 'manageAdmin', { uid: 'third', enabled: true })).toThrow('slots');
-    expect(dashboard(f.state(), admin)).not.toHaveProperty('activityLogs');
-    expect(dashboard(f.state(), owner)).toHaveProperty('activityLogs');
+    expect(() => f.apply(owner, 'manageAdmin', { uid: 'other', enabled: true })).toThrow();
+    expect(() => f.apply(admin, 'accept', { id: 'missing' })).toThrow('Access denied');
+    expect(() => dashboard(f.state(), admin)).toThrow();
+    expect(dashboard(f.state(), owner)).not.toHaveProperty('activityLogs');
+    expect(f.state()).not.toHaveProperty('activityLogs');
   });
 });
 it('finds Hindi, Hinglish and misspellings and rounds a budget down to a weight step', () => {
@@ -136,4 +144,14 @@ it('finds Hindi, Hinglish and misspellings and rounds a budget down to a weight 
   expect(matches(product, 'riice')).toBe(true);
   expect(matches(product, 'milk')).toBe(false);
   expect(quantityForBudget(1234, 8000, 5)).toBe(150);
+});
+
+it('saves only the authenticated anonymous customer profile with consent', () => {
+  const f = fixture();
+  const data = { name: 'Buyer', phone: '9999999999', address: 'Example', consent: true, uid: 'other' };
+  expect(() => f.apply(owner, 'saveProfile', data)).toThrow('Access denied');
+  expect(() => f.apply(customer, 'saveProfile', { ...data, consent: false })).toThrow('privacy');
+  f.apply(customer, 'saveProfile', data);
+  expect(dashboard(f.state(), customer).profile.name).toBe('Buyer');
+  expect(dashboard(f.state(), { uid: 'other', provider: 'anonymous' }).profile).toBeUndefined();
 });

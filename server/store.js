@@ -16,7 +16,7 @@ export const DEFAULTS = {
   pickup: true,
   rounding: 5,
 };
-const staff = (role) => role === 'admin' || role === 'owner';
+const staff = (role) => role === 'owner';
 const items = (value) => Object.values(value || {});
 const clean = (value, max = 200) =>
   String(value ?? '')
@@ -60,14 +60,13 @@ const fields = [
   'orderRevisions',
   'inventoryTransactions',
   'dailyAnalytics',
-  'activityLogs',
   'deletionRequests',
   'idempotencyKeys',
   'userRoles',
   'favourites',
 ];
 export function roleFor(db, identity) {
-  return identity?.provider === 'password' && ['owner', 'admin'].includes(db.userRoles?.[identity.uid])
+  return identity?.provider === 'password' && db.userRoles?.[identity.uid] === 'owner'
     ? db.userRoles[identity.uid]
     : identity?.provider === 'anonymous'
       ? 'customer'
@@ -131,7 +130,7 @@ export function dashboard(db, identity) {
   return {
     role,
     ...data,
-    ...(role === 'owner' ? selected(db, ['activityLogs', 'deletionRequests', 'userRoles']) : {}),
+    ...(role === 'owner' ? selected(db, ['deletionRequests']) : {}),
   };
 }
 function quote(db, lines, revision = false) {
@@ -182,25 +181,13 @@ function quote(db, lines, revision = false) {
   );
   return { lines: result, subtotal: result.reduce((sum, l) => sum + l.total, 0) };
 }
-function ledger(db, order, direction, id, now) {
-  const changes = {};
-  for (const line of order.lines) changes[line.stock] = (changes[line.stock] || 0) + line.units * direction;
-  requireThat(
-    Object.entries(changes).every(([stock, delta]) => integer((db.inventory[stock] || 0) + delta, 0)),
-    'Insufficient inventory or invalid restoration',
-    409,
-  );
-  for (const [stock, delta] of Object.entries(changes))
-    db.inventory[stock] = (db.inventory[stock] || 0) + delta;
-  db.inventoryTransactions[id] = { order: order.id, changes, at: now };
-}
 export function mutate(db, identity, action, input, { id, now, cloud }) {
   db.shopSettings = { ...DEFAULTS, ...db.shopSettings };
   for (const field of fields) db[field] ??= {};
   const role = roleFor(db, identity),
     uid = identity.uid;
-  const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion'].includes(action);
-  const owner = ['settings', 'manageAdmin', 'processDeletion', 'restore'].includes(action);
+  const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion', 'saveProfile'].includes(action);
+  const owner = ['settings', 'processDeletion', 'restore'].includes(action);
   requireThat(customer ? role === 'customer' : owner ? role === 'owner' : staff(role), 'Access denied', 403);
   let record,
     customerNotice,
@@ -210,6 +197,16 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     if (staffChanged) db.signals.staff = id;
     if (target) (db.signals.customers ??= {})[target] = id;
   };
+  if (action === 'saveProfile') {
+    const name = clean(input.name, 80);
+    const phone = clean(input.phone, 24).replace(/[ ()-]/g, '');
+    const address = clean(input.address, 400);
+    requireThat(name && /^\+?\d{10,15}$/.test(phone) && input.consent === true,
+      'Enter valid contact details and accept the privacy notice');
+    db.customers[uid] = { name, phone, address, consentAt: now };
+    signal(uid);
+    return result;
+  }
   if (action === 'place') {
     requireThat(key(input.requestId), 'Missing submission key');
     const requests = (db.idempotencyKeys[uid] ??= {});
@@ -299,19 +296,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     db.deletionRequests[target] = { uid: target, status: 'processed', at: now };
     record = target;
     customerNotice = target;
-  } else if (action === 'manageAdmin') {
-    requireThat(
-      key(input.uid) && input.uid !== uid && db.userRoles[input.uid] !== 'owner',
-      'Invalid admin account',
-    );
-    if (input.enabled === true) {
-      requireThat(
-        db.userRoles[input.uid] === 'admin' || items(db.userRoles).filter((r) => r === 'admin').length < 2,
-        'The two operational admin slots are already in use',
-      );
-      db.userRoles[input.uid] = 'admin';
-    } else delete db.userRoles[input.uid];
-    record = input.uid;
   } else if (action === 'settings') {
     for (const field of ['name', 'location', 'hours', 'phone', 'whatsapp', 'upi', 'announcement'])
       if (input[field] !== undefined)
@@ -329,8 +313,11 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   } else if (action === 'category') {
     record = input.id || id;
     const name = clean(input.name, 80);
-    requireThat(key(record) && name && integer(input.position, 0, 9999), 'Invalid category');
-    db.categories[record] = { id: record, name, position: input.position, enabled: input.enabled === true };
+    const previous = db.categories[record];
+    const position = input.position ?? previous?.position ??
+      Math.min(9999, Math.max(-1, ...items(db.categories).map(c => c.position || 0)) + 1);
+    requireThat(key(record) && name && integer(position, 0, 9999), 'Invalid category');
+    db.categories[record] = { id: record, name, position, enabled: input.enabled === undefined ? (previous?.enabled ?? true) : input.enabled === true };
   } else if (action === 'product') {
     record = input.id || id;
     const name = clean(input.name, 100);
@@ -368,14 +355,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       );
       const min = loose ? variant.min || 1 : 1;
       requireThat(integer(min, 1, 1000000), 'Invalid minimum weight');
-      const previous = db.products[record]?.variants?.[variant.id];
-      requireThat(
-        !previous ||
-          (previous.type === variant.type &&
-            previous.shared === shared &&
-            (!shared || previous.grams === grams)),
-        'Use a new variant ID to change stock units',
-      );
       variants[variant.id] = {
         id: variant.id,
         label: clean(variant.label, 70),
@@ -387,12 +366,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
         grams: grams || 1,
         min,
       };
-      const stock = record + ':' + (shared ? 'bulk' : variant.id);
-      if (db.inventory[stock] === undefined) {
-        requireThat(integer(variant.stock, 0), 'Enter initial stock for new variants');
-        db.inventory[stock] = variant.stock;
-        db.inventoryTransactions[id + '_' + variant.id] = { changes: { [stock]: variant.stock }, at: now };
-      }
+
     }
     db.products[record] = {
       id: record,
@@ -405,6 +379,44 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       deleted: db.products[record]?.deleted === true,
       variants,
     };
+  } else if (action === 'importProducts') {
+    requireThat(Array.isArray(input.rows) && input.rows.length <= 500, 'Import up to 500 rows at a time');
+    const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const validText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
+    const cents = value => /^\d+(?:\.\d{1,2})?$/.test(String(value ?? '').trim()) ? Math.round(Number(value) * 100) : NaN;
+    const groups = new Map();
+    let discarded = 0, imported = 0;
+    for (const [index, row] of input.rows.entries()) {
+      const r = row || {}, name = String(r.name ?? '').trim(), label = String(r.size ?? '').trim();
+      const categories = items(db.categories).filter(c => normalize(c.name) === normalize(r.category));
+      const category = categories.length === 1 ? categories[0] : null;
+      const type = normalize(r.type), price = cents(r.price), offer = String(r.offer ?? '').trim() ? cents(r.offer) : null;
+      const min = type === 'loose' && String(r.min ?? '').trim() ? Number(r.min) : 1;
+      const description = String(r.description ?? '').trim(), image = String(r.image ?? '').trim();
+      const groupKey = JSON.stringify([category?.id, normalize(name)]);
+      const existing = items(db.products).some(p => p.category === category?.id && normalize(p.name) === normalize(name));
+      const group = groups.get(groupKey);
+      if (!validText(r.name, 100) || !validText(r.size, 70) || !category || existing ||
+          !['loose', 'packaged'].includes(type) || !integer(price, 1) ||
+          (offer !== null && !integer(offer, 1, price)) || !integer(min, 1, 1000000) ||
+          description.length > 1500 || (image && !safeImage(image, cloud)) ||
+          (type === 'loose' && !['1 kg', '1kg', 'kg', 'loose'].includes(normalize(label))) ||
+          (group && (group.variants.length >= 20 || group.variants.some(v => normalize(v.label) === normalize(label) && v.type === type) ||
+            (description && group.description && description !== group.description) ||
+            (image && !group.images.includes(image) && group.images.length >= 3)))) {
+        discarded++; continue;
+      }
+      const product = group || { id: id + '-p' + index, name, category: category.id, description: '', images: [], enabled: true, variants: [] };
+      if (description) product.description = description;
+      if (image && !product.images.includes(image)) product.images.push(image);
+      product.variants.push({ id: id + '-v' + index, label: type === 'loose' ? '1 kg' : label, type, price, offer, min, enabled: true });
+      groups.set(groupKey, product);
+      imported++;
+    }
+    for (const product of groups.values()) {
+      mutate(db, identity, 'product', product, { id, now, cloud });
+    }
+    result = { imported, discarded, products: groups.size };
   } else if (action === 'productState') {
     record = input.id;
     requireThat(
@@ -449,7 +461,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       'Invalid Sunny Store backup',
     );
     requireThat(input.confirm === 'RESTORE', 'Enter RESTORE to confirm');
-    for (const field of fields.filter((f) => !['userRoles', 'activityLogs'].includes(f))) {
+    for (const field of fields.filter((f) => f !== 'userRoles')) {
       requireThat(
         backup.state[field] === undefined || Object.getPrototypeOf(backup.state[field]) === Object.prototype,
         'Invalid backup collection',
@@ -468,6 +480,9 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       const proposed = quote(db, input.lines, true),
         deliveryFee = order.fulfilment === 'delivery' ? input.deliveryFee : 0;
       requireThat(integer(deliveryFee, 0, 1000000), 'Invalid delivery charge');
+      const signature = lines => JSON.stringify(lines.map(l => [l.product, l.variant, l.quantity, l.unitPrice]).sort((a, b) => (a[0] + '/' + a[1]).localeCompare(b[0] + '/' + b[1])));
+      requireThat(signature(proposed.lines) !== signature(order.lines) || deliveryFee !== order.deliveryFee,
+        'No order changes. Accept the original order directly.');
       const revision = {
         id,
         ...proposed,
@@ -495,7 +510,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
         order.fulfilment !== 'delivery' || input.radiusVerified === true,
         'Verify delivery is within 10 km',
       );
-      ledger(db, order, -1, id, now);
       order.status = 'accepted';
     } else if (action === 'reject') {
       requireThat(
@@ -522,7 +536,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     } else if (action === 'resolveCancellation') {
       requireThat(order.cancellationRequested && active.includes(order.status), 'No cancellation request');
       if (input.approve === true) {
-        if (input.restoreStock === true) ledger(db, order, 1, id, now);
         order.status = 'cancelled';
       }
       delete order.cancellationRequested;
@@ -555,6 +568,5 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     order.updatedAt = now;
   }
   signal(customerNotice);
-  if (!customer) db.activityLogs[id] = { actor: uid, role, action, target: record || '', at: now };
   return result;
 }

@@ -3,13 +3,11 @@ const product = (page, name) =>
   page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
 async function signIn(context, owner = false) {
   const page = await context.newPage();
-  await page.goto(owner ? '/owner/' : '/admin/');
-  await page.getByLabel('Email').fill((owner ? 'owner' : 'staff') + '@example.test');
+  await page.goto('/owner/');
+  await page.getByLabel('Email').fill('owner@example.test');
   await page.getByLabel('Password').fill('demo-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(
-    page.getByRole('heading', { name: owner ? 'Owner dashboard' : 'Staff dashboard' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Owner dashboard' })).toBeAttached();
   return page;
 }
 async function checkout(page, name) {
@@ -25,13 +23,14 @@ async function place(page) {
 }
 async function openOrders(page) {
   await page.getByRole('button', { name: 'Browse groceries' }).click();
-  await page.getByRole('button', { name: /My orders/ }).click();
+  await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
 }
 test('mobile guest pickup moves from catalogue to staff acceptance and receipt', async ({
   page,
   context,
 }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
   await checkout(page, 'Pilot Customer');
   await place(page);
@@ -43,11 +42,12 @@ test('mobile guest pickup moves from catalogue to staff acceptance and receipt',
   await openOrders(page);
   await expect(page.getByText('Accepted', { exact: true })).toBeVisible();
 });
-test('delivery revisions require confirmation and owner sees the audit history', async ({
+test('delivery revisions require confirmation and owner tab hides activity logs', async ({
   page,
   context,
 }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   await page.getByRole('searchbox', { name: 'Search groceries' }).fill('चावल');
   const rice = product(page, 'Basmati Rice');
   await rice.getByLabel('Weight (g)').fill('6500');
@@ -80,12 +80,14 @@ test('delivery revisions require confirmation and owner sees the audit history',
   await detail.getByRole('button', { name: 'Accept order' }).click();
   await expect(staff.getByText(/Delivery Test · Accepted/)).toBeVisible();
   const owner = await signIn(context, true);
-  await owner.getByRole('button', { name: 'Owner', exact: true }).click();
-  await expect(owner.getByRole('heading', { name: 'Activity log' })).toBeVisible();
-  await expect(owner.getByText(/admin admin · revise /)).toBeVisible();
+  await owner.getByRole('button', { name: 'Open owner menu' }).click();
+  await owner.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Owner', exact: true }).click();
+  await expect(owner.getByRole('heading', { name: 'Customer deletion requests' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Activity log' })).toHaveCount(0);
 });
 test('built storefront reloads catalogue and cart offline', async ({ page, context }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
   await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(false);
@@ -96,4 +98,173 @@ test('built storefront reloads catalogue and cart offline', async ({ page, conte
   await expect(product(page, 'Milk')).toBeVisible();
   await page.getByRole('button', { name: /Cart · 1/ }).click();
   await expect(page.getByText('Milk · 500 ml')).toBeVisible();
+});
+
+test('mobile welcome, navigation and staff dashboard are available', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Continue as guest' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await expect(page.getByRole('navigation', { name: 'Mobile customer navigation' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue as guest' })).toHaveCount(0);
+  const staff = await signIn(context);
+  await expect(staff.getByText('Pending orders', { exact: true })).toBeVisible();
+  await expect(staff.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
+});
+
+test('first screen supports saved details and keyboard search', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Welcome to Sunny Store' })).toBeVisible();
+  await page.getByRole('button', { name: 'Enter your details' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Test Profile');
+  await page.getByLabel('Mobile number').fill('9999999999');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  const search = page.getByRole('searchbox', { name: 'Search groceries' });
+  await search.pressSequentially('milk');
+  await expect(search).toHaveValue('milk');
+  await expect(product(page, 'Milk')).toBeVisible();
+  await expect(product(page, 'Sugar')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'My profile' }).click();
+  await expect(page.getByRole('heading', { name: 'Test Profile' })).toBeVisible();
+});
+test('voice button indicates listening and resets after recognition', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() { this.onstart?.(); }
+      stop() { this.onend?.(); }
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await page.getByRole('button', { name: 'Voice search' }).click();
+  await expect(page.getByRole('button', { name: 'Listening…' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Listening…' }).click();
+  await expect(page.getByRole('button', { name: 'Voice search' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('compact sort and clean welcome screens', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#app')).not.toContainText(/\bnull\b/);
+  await page.getByRole('button', { name: 'Enter your details' }).click();
+  await expect(page.locator('#app')).not.toContainText(/\bnull\b/);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await expect(page.getByRole('combobox', { name: 'Voice search language' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Sort products' }).selectOption('name');
+  await expect(page.getByRole('combobox', { name: 'Sort products' })).toHaveValue('name');
+});
+test('packaged quantity steppers update cart totals and respect minimum', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  const milk = product(page, 'Milk');
+  await expect(milk.getByRole('button', { name: 'Decrease quantity' })).toHaveCount(0);
+  await expect(milk).not.toContainText(/\bnull\b/);
+  await milk.getByRole('button', { name: 'Add to cart' }).click();
+  await expect(milk.getByLabel('Quantity in cart')).toHaveText('1');
+  await milk.getByRole('button', { name: 'Increase quantity' }).click();
+  await expect(milk.getByLabel('Quantity in cart')).toHaveText('2');
+  await milk.getByRole('button', { name: 'Decrease quantity' }).click();
+  await milk.getByRole('button', { name: 'Decrease quantity' }).click();
+  await expect(milk.getByRole('button', { name: 'Add to cart' })).toBeVisible();
+  await milk.getByRole('button', { name: 'Add to cart' }).click();
+  await milk.getByRole('button', { name: 'Increase quantity' }).click();
+  await page.getByRole('button', { name: /Cart · 1/ }).click();
+  const cartMilk = page.getByRole('article').filter({ hasText: 'Milk · 500 ml' });
+  await expect(cartMilk.getByLabel('Quantity', { exact: true })).toHaveValue('2');
+  await cartMilk.getByRole('button', { name: 'Increase quantity' }).click();
+  await expect(page.locator('#cartTotal')).toHaveText('₹84.00');
+  await cartMilk.getByRole('button', { name: 'Decrease quantity' }).click();
+  await expect(page.locator('#cartTotal')).toHaveText('₹56.00');
+});
+
+test('top-right profile menu opens, loads FAQ and closes', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Open profile menu' })).toBeHidden();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Your account' });
+  await expect(menu).toBeVisible();
+  await menu.getByText('Help & FAQs', { exact: true }).click();
+  await expect(menu.getByText(/Orders can be placed whenever/)).toBeVisible();
+  await menu.getByRole('button', { name: 'Close profile menu' }).click();
+  await expect(menu).toBeHidden();
+  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  await menu.getByRole('button', { name: 'Shopping cart' }).click();
+  await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
+});
+
+test('data deletion lives only in the profile drawer, and orders stay accessible', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Request data deletion' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Your account' });
+  await expect(menu.getByRole('button', { name: 'Request data deletion' })).toBeVisible();
+  page.once('dialog', d => d.dismiss());
+  await menu.getByRole('button', { name: 'Request data deletion' }).click();
+  await expect(menu).toBeVisible();
+  await menu.getByRole('button', { name: 'Close profile menu' }).click();
+  await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
+});
+
+test('customer can return to welcome without clearing cart', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  await page.getByRole('button', { name: 'Return to welcome' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to Sunny Store' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Store owner sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await expect(page.getByRole('button', { name: /Cart · 1/ })).toBeVisible();
+});
+test('owner entry and mobile navigation work', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Store owner sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Owner sign-in' })).toBeVisible();
+  await page.getByLabel('Email').fill('owner@example.test');
+  await page.getByLabel('Password').fill('demo-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Owner dashboard' })).toBeAttached();
+  const nav = page.getByRole('navigation', { name: 'Owner mobile navigation' });
+  await expect(nav).toBeVisible();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('dialog', { name: 'Owner menu' })).toBeVisible();
+});
+
+test('owner order controls appear without duplicate overview or inventory', async ({ context }) => {
+  const page = await signIn(context, true);
+  const nav = page.getByRole('navigation', { name: 'Owner mobile navigation' });
+  const controls = page.getByRole('group', { name: 'Order controls' });
+  await expect(page.getByRole('heading', { name: 'Order overview' })).toHaveCount(0);
+  await expect(page.getByText('Pending orders', { exact: true })).toBeVisible();
+  await expect(page.getByText('Accepted orders', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
+  await controls.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await nav.getByRole('button', { name: 'Orders', exact: true }).click();
+  await expect(controls).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Products', exact: true }).click();
+  await expect(controls).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Analytics', exact: true }).click();
+  await expect(controls).toHaveCount(0);
+  await nav.getByRole('button', { name: 'More', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Owner menu' });
+  await expect(menu.getByRole('button', { name: 'Inventory', exact: true })).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Categories', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Existing categories' })).toBeVisible();
+  await expect(page.getByLabel('Display position')).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Products', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Import CSV', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'List of Products', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add New Item', exact: true }).click();
+  const editor = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Add new item', exact: true }) });
+  await expect(editor.getByLabel('Choose image files')).toBeVisible();
+  await expect(editor.getByLabel('Take photo (camera)')).toHaveAttribute('capture', 'environment');
+  await expect(editor.getByLabel('Minimum purchase weight (g)')).toBeHidden();
+  await editor.getByLabel('Type', { exact: true }).selectOption('loose');
+  await expect(editor.getByLabel('Minimum purchase weight (g)')).toBeVisible();
+  await expect(editor.getByLabel('Initial stock (pieces or grams)')).toHaveCount(0);
 });
