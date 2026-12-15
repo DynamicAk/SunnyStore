@@ -196,11 +196,12 @@ function variantPicker(product) {
     'variant',
     product.variants.map((v) => [
       v.id,
-      v.label + ' · ' + money(price(v)) + (v.type === 'loose' ? ' / kg' : ''),
+      (v.label ?? '') + ' · ' + money(price(v)) + (v.type === 'loose' ? ' / kg' : ''),
     ]),
     first.id,
   );
   const controls = el('div', { class: 'variant-controls' });
+  const action = el('div', { class: 'catalog-action' });
   const currentPrice = el('p', { class: 'catalog-price', 'aria-live': 'polite' });
   const form = el(
     'form',
@@ -216,7 +217,7 @@ function variantPicker(product) {
     },
     currentPrice,
     product.variants.length > 1 ? field('Option', picker) : null,
-    el('div', { class: 'purchase-controls' }, controls, formButton('Add to cart')),
+    el('div', { class: 'purchase-controls' }, controls, action),
   );
   function show() {
     const v = product.variants.find((v) => v.id === picker.value),
@@ -224,8 +225,8 @@ function variantPicker(product) {
       rounding = settings().rounding;
     currentPrice.replaceChildren(
       el('strong', {}, money(price(v))),
-      v.offer != null && v.offer < v.price ? el('del', {}, money(v.price)) : null,
-      el('span', {}, loose ? '/ kg' : v.label),
+      ...(v.offer != null && v.offer < v.price ? [el('del', {}, money(v.price))] : []),
+      el('span', {}, loose ? '/ kg' : (v.label ?? '')),
     );
     form.classList.toggle('purchase-loose', loose);
     const weight = input('quantity', loose ? Math.max(rounding, Math.ceil(v.min / rounding) * rounding) : 1, {
@@ -234,8 +235,34 @@ function variantPicker(product) {
       min: loose ? rounding : 1,
       step: loose ? rounding : 1,
     });
+    const line = cart.find(item => item.product === product.id && item.variant === v.id);
+    const increment = loose ? Math.max(rounding, Math.ceil(v.min / rounding) * rounding) : 1;
+    const max = loose ? 1000000 : 999;
+    if (line) {
+      const minus = button('−', run(async () => {
+        if (line.quantity - increment < (loose ? v.min : 1)) {
+          cart = cart.filter(item => item !== line);
+        } else {
+          line.quantity -= increment;
+        }
+        saveCart();
+        render();
+      }), 'secondary qty-minus');
+      const plus = button('+', run(async () => {
+        add(product, v, increment);
+        render();
+      }), 'secondary qty-plus');
+      minus.setAttribute('aria-label', 'Decrease quantity');
+      plus.setAttribute('aria-label', 'Increase quantity');
+      plus.disabled = line.quantity + increment > max;
+      action.replaceChildren(el('div', { class: 'catalog-cart-stepper' }, minus,
+        el('output', { 'aria-label': 'Quantity in cart', 'aria-live': 'polite' }, String(line.quantity) + (loose ? ' g' : '')), plus));
+    } else {
+      action.replaceChildren(formButton('Add to cart'));
+    }
     if (!loose) {
-      controls.replaceChildren(quantityStepper(weight));
+      weight.type = 'hidden';
+      controls.replaceChildren(weight);
       return;
     }
     const amount = input('amount', (total(v, Number(weight.value)) / 100).toFixed(2), {
@@ -264,7 +291,6 @@ function variantPicker(product) {
 }
 function productCard(product) {
   const fav = isFavourite(product.id);
-  const categoryName = catalog.categories.find((item) => item.id === product.category)?.name;
   const favourite = button(
     fav ? '♥' : '♡',
     () => toggleFavourite(product.id),
@@ -292,7 +318,6 @@ function productCard(product) {
     el(
       'div',
       { class: 'catalog-card-body' },
-      categoryName ? el('p', { class: 'catalog-category' }, categoryName) : null,
       el('h2', {}, product.name),
       variantPicker(product),
       product.description || product.images?.length > 1
