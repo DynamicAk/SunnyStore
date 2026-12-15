@@ -884,31 +884,17 @@ function openProfileMenu() {
     type: 'button', class: 'profile-menu-item', onclick: run(async () => { closeProfileMenu(); await action(); })
   }, el('span', { class: 'profile-menu-symbol', 'aria-hidden': 'true' }, symbol), el('span', {}, label), el('span', { 'aria-hidden': 'true' }, '›'));
   const accountPage = view => openAccountView(view);
-  const faqContent = el('div', { class: 'profile-faq-content', 'aria-live': 'polite' });
-  const faqSection = el('details', { class: 'profile-faq', ontoggle: async (event) => {
-    if (!event.currentTarget.open || faqContent.dataset.loaded) return;
-    faqContent.textContent = 'Loading…';
-    try {
-      const { faq } = await import('./faq.js');
-      faqContent.textContent = faq;
-      faqContent.dataset.loaded = 'true';
-    } catch { faqContent.textContent = 'Help is unavailable offline. Please try again.'; }
-  } }, el('summary', {}, 'Help & FAQs'), faqContent);
   const contactNumber = String(brand.phone || '').replace(/[^+0-9]/g, '');
   profileDrawer.replaceChildren(
     el('div', { class: 'profile-drawer-heading row between' },
       el('h2', { id: 'profile-menu-title' }, 'Your account'),
       el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close profile menu', autofocus: true, onclick: closeProfileMenu }, '×')),
     el('section', { class: 'profile-menu-identity' },
-      el('strong', {}, account?.profile?.name || 'Guest customer'),
-      el('p', { class: 'muted' }, 'Your account is linked to this browser.')),
+      el('span', { class: 'profile-avatar', 'aria-hidden': 'true' }, profileGlyph.cloneNode(true)),
+      el('strong', {}, account?.profile?.name || 'Guest customer')),
     el('nav', { class: 'profile-menu-links', 'aria-label': 'Account options' },
       menuAction('My profile', '◉', () => accountPage('profile')),
-      menuAction('Edit personal details', '✎', async () => { await refreshAccount(); navigate('details'); }),
-      menuAction('My orders', '▤', () => accountPage('orders')),
-      menuAction('My favourites', '♡', openFavourites),
-      menuAction('Shopping cart', '▣', () => navigate('cart'))),
-    faqSection,
+      menuAction('Edit personal details', '✎', async () => { await refreshAccount(); navigate('details'); })),
     el('section', { class: 'profile-contact stack' },
       el('h3', {}, 'Contact the shop'),
       el('p', {}, brand.location || 'Kirari Suleman Nagar, Delhi'),
@@ -917,14 +903,7 @@ function openProfileMenu() {
       linkWhatsApp(brand.whatsapp, 'Hello Sunny Store')),
     el('section', { class: 'profile-privacy' },
       el('h3', {}, 'Privacy'),
-      el('p', { class: 'muted' }, 'Your orders and favourites are linked to this browser. Clearing browser data or switching devices can remove access.'),
-      el('button', { type: 'button', class: 'profile-delete-request', onclick: run(async () => {
-        if (!window.confirm('Submit a request to delete your customer information?')) return;
-        await customer();
-        await api('requestDeletion', {});
-        closeProfileMenu();
-        notice('Deletion request submitted.');
-      }) }, 'Request data deletion')),
+      el('p', { class: 'muted' }, 'Your orders and favourites are linked to this browser. Clearing browser data or switching devices can remove access. To request data deletion, contact the shop.')),
     el('div', { class: 'profile-exit-actions' },
       el('a', { class: 'owner-entry-link', href: '/owner/' }, 'Store owner sign in'),
       button('Return to welcome', () => {
@@ -953,7 +932,6 @@ function profileView() {
       p.phone ? el('p', {}, 'Mobile: ' + p.phone) : null,
       p.address ? el('p', {}, 'Saved address: ' + p.address) : null,
       button('Edit personal details', () => navigate('details')),
-      button('My orders', () => openAccountView('orders'), 'primary'),
       button('Browse groceries', () => { onlyFavourites = false; navigate('shop'); })),
   ];
 }
