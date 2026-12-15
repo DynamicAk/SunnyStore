@@ -928,3 +928,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media screen and (min-width:850px) {
   #app[data-view="shop"] .shop-sidebar { border-color:var(--shop-border); box-shadow:none; }
 }
+
+
+/* Compact catalogue: a single cart action per selected variant. */
+#app[data-view="shop"] .catalog-card { padding:.35rem; }
+#app[data-view="shop"] .catalog-media .product-image { aspect-ratio: 5/4; padding:.4rem; }
+#app[data-view="shop"] .catalog-card-body { padding:.4rem .15rem .15rem; gap:.1rem; }
+#app[data-view="shop"] .catalog-card-body h2 { margin:.1rem 0 .25rem; }
+#app[data-view="shop"] .product-purchase { gap:.3rem; }
+#app[data-view="shop"] .purchase-controls { display:grid; grid-template-columns:minmax(0,1fr); gap:.3rem; }
+#app[data-view="shop"] .product-purchase:not(.purchase-loose) .variant-controls { display:none; }
+#app[data-view="shop"] .catalog-action > button { width:100%; min-height:42px; background:white; color:var(--shop-green); border:1px solid #198653; border-radius:.55rem; font-weight:800; }
+#app[data-view="shop"] .catalog-cart-stepper { display:grid; grid-template-columns:42px minmax(0,1fr) 42px; align-items:center; min-height:42px; background:var(--shop-green); color:white; border-radius:.55rem; overflow:hidden; }
+#app[data-view="shop"] .catalog-cart-stepper button { background:transparent; color:white; border:0; border-radius:0; font-size:1.2rem; padding:.15rem; }
+#app[data-view="shop"] .catalog-cart-stepper output { text-align:center; font-weight:750; font-size:.9rem; }
+#app[data-view="shop"] .catalog-details { margin-top:.3rem; }
+#app[data-view="shop"] .catalog-details summary { font-weight:500; }
