@@ -163,7 +163,7 @@ function signIn() {
       },
         field('Email', input('email', '', { type: 'email', autocomplete: 'username', required: true })),
         field('Password', input('password', '', { type: 'password', autocomplete: 'current-password', required: true }))),
-      el('a', { class: 'owner-entry-link', href: '/' }, 'Back to shopping')));
+      el('a', { class: 'owner-entry-link owner-back-shopping', href: '/' }, 'Back to shopping')));
     return;
   }
 }
@@ -923,7 +923,7 @@ function render() {
         ...['Categories', 'Customers', 'Settings', 'Owner'].map(name =>
           button(name, () => { ownerMenu.close(); goOwner(name); }, 'profile-menu-item'))),
       button('Sign out', signOutOwner, 'secondary'),
-      el('a', { class: 'owner-entry-link', href: '/' }, 'Back to shopping'));
+      el('a', { class: 'owner-entry-link owner-back-shopping', href: '/' }, 'Back to shopping'));
     ownerMenu.addEventListener('click', event => {
       if (event.target !== ownerMenu) return;
       const r = ownerMenu.getBoundingClientRect();
