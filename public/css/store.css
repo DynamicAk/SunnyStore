@@ -997,3 +997,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   #app[data-view="product"] .detail-cart-bar { position:fixed; bottom:calc(3.85rem + env(safe-area-inset-bottom,0px)); left:.65rem; right:.65rem; z-index:29; }
 }
 @media print { .detail-cart-bar { display:none; } }
+
+
+/* Purple customer identity, green purchase actions; staff theme unchanged. */
+body:has(#app[data-view]) { --sunny-blue:#7040c8; --sunny-ink:#56319c; background:#f8f6fc; color:#272039; }
+body:has(#app[data-view]) header { border-color:#e8e0f3; }
+body:has(#app[data-view]) .brand, body:has(#app[data-view]) a { color:#56319c; }
+#app[data-view] .secondary, .profile-drawer .secondary, .profile-toggle { color:#56319c; background:#f4eefc; border-color:#e2d5f5; }
+#app[data-view] .panel, .profile-drawer .profile-menu-item { border-color:#e8e0f3; }
+#app[data-view="shop"] .shop-sidebar .section-nav > .primary { background:#f0e8fc; border-color:#cbb4ef; color:#56319c; }
+#app[data-view] .customer-mobile-nav .mobile-nav-active { background:#f0e8fc; color:#56319c; }
+#app[data-view] .orders-heading, #app[data-view] .checkout-summary, #app[data-view] .welcome-banner { background:#f0e8fc; border-color:#e2d5f5; color:#56319c; }
+#app[data-view] .checkout-total, #app[data-view] .receipt-grand, #app[data-view] .loose-picker summary, #app[data-view] .loose-fields output, #app[data-view] .compact-sort { color:#56319c; }
+#app[data-view] .detail-thumb[aria-pressed="true"] { border-color:#7040c8; }
+body:has(#app[data-view]) :is(button,a,input,select,summary):focus-visible { outline-color:#7040c8; }
+.profile-drawer { width:min(78vw,300px); }
+.profile-drawer-heading h2, .profile-menu-symbol { color:#56319c; }
+.profile-menu-identity { display:flex; align-items:center; gap:.6rem; background:#f4eefc; padding:.55rem; }
+.profile-avatar { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:50%; background:#e6d8fa; color:#56319c; }
+.profile-avatar svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+.profile-menu-identity strong { font-size:.9rem; overflow-wrap:anywhere; }
+.profile-menu-item:hover { background:#f4eefc; }
+#app[data-view="shop"] .catalog-action > button { background:white; color:#087443; border-color:#198653; }
+#app[data-view="shop"] .catalog-cart-stepper button, #app[data-view="product"] .catalog-cart-stepper button { background:transparent; color:white; border:0; }
+#app[data-view="shop"] .shop-shortcuts > button:first-child, #app[data-view="product"] .detail-cart-bar button, #app[data-view="product"] .catalog-action > button { background:#087443; color:white; }
