@@ -881,3 +881,50 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .product-action { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.5rem; min-height:90px; color:#1e40af; background:#eaf2ff; border:1px solid #b7d2f8; font-weight:700; }
 .product-action svg { width:30px; height:30px; }
 .product-actions [hidden], .panel[hidden] { display:none; }
+
+
+/* Zepto-inspired customer storefront: presentation only; staff screens unchanged. */
+#app[data-view="shop"] {
+  --shop-accent:#1757d2;
+  --shop-green:#087443;
+  --shop-border:#e5e9ef;
+  color:#17212e;
+}
+#app[data-view="shop"] .catalog-toolbar { border:0; background:transparent; padding:.25rem 0; margin:.65rem 0; gap:.65rem; }
+#app[data-view="shop"] .search input { background:#fff; border:1px solid #d9dfe8; border-radius:.8rem; min-height:46px; padding-inline:.85rem; }
+#app[data-view="shop"] .voice-button { background:#fff; border-color:#d9dfe8; border-radius:.8rem; }
+#app[data-view="shop"] .voice-button.listening { background:#dcfce7; color:#166534; border-color:#86efac; }
+#app[data-view="shop"] .catalog-heading { border:0; padding-bottom:.15rem; }
+#app[data-view="shop"] .catalog-heading h1 { font-size:1.25rem; font-weight:800; }
+#app[data-view="shop"] .catalog-card { border:1px solid var(--shop-border); border-radius:1rem; box-shadow:none; padding:.45rem; }
+#app[data-view="shop"] .catalog-media { background:#f6f7f9; border-radius:.75rem; overflow:hidden; }
+#app[data-view="shop"] .catalog-media .product-image { background:#f6f7f9; aspect-ratio:1/1; padding:.6rem; object-fit:contain; }
+#app[data-view="shop"] .catalog-card .favourite-button { inset:.2rem .2rem auto auto; box-shadow:none; border:1px solid #e5e9ef; color:#596475; }
+#app[data-view="shop"] .catalog-card .favourite-button[aria-pressed="true"] { color:#bd2451; background:#fff0f4; }
+#app[data-view="shop"] .catalog-card-body { padding:.55rem .2rem .2rem; gap:.15rem; }
+#app[data-view="shop"] .catalog-card-body h2 { font-size:.94rem; line-height:1.35; margin:.1rem 0 .35rem; font-weight:750; }
+#app[data-view="shop"] .catalog-category { font-size:.7rem; color:#647184; font-weight:500; }
+#app[data-view="shop"] .catalog-price { color:#647184; font-size:.78rem; }
+#app[data-view="shop"] .catalog-price strong { font-size:1.08rem; color:#17212e; }
+#app[data-view="shop"] .catalog-price del { color:#647184; }
+#app[data-view="shop"] .purchase-controls > button { background:#fff; color:var(--shop-green); border:1px solid #198653; border-radius:.55rem; font-weight:800; min-height:44px; }
+#app[data-view="shop"] .quantity-stepper { border-color:#b6dbc8; background:#f2faf5; }
+#app[data-view="shop"] .quantity-stepper button { color:var(--shop-green); background:#f2faf5; }
+#app[data-view="shop"] .quantity-stepper input { background:#fff; }
+#app[data-view="shop"] .catalog-card label { color:#596475; font-size:.75rem; }
+#app[data-view="shop"] .catalog-details { color:#596475; font-size:.75rem; }
+#app[data-view="shop"] .shop-sidebar .section-nav button { border-radius:.7rem; background:#fff; color:#344054; border:1px solid var(--shop-border); }
+#app[data-view="shop"] .shop-sidebar .section-nav > .primary { background:#e8f0ff; border-color:#9ebdf5; color:#17499f; }
+#app[data-view="shop"] .shop-shortcuts > button:first-child { background:var(--shop-green); color:#fff; border-radius:.75rem; }
+#app[data-view="shop"] .catalog-content .grid { gap:.65rem; }
+@media screen and (max-width:849px) {
+  #app[data-view="shop"] .catalog-toolbar { margin:.5rem 0; }
+  #app[data-view="shop"] .shop-sidebar .section-nav { gap:.35rem; }
+  #app[data-view="shop"] .shop-shortcuts { border:0; padding:0; background:transparent; box-shadow:0 5px 18px #123c2930; }
+  #app[data-view="shop"] .shop-shortcuts > button:first-child { min-height:48px; }
+  #app[data-view="shop"] .catalog-content .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+  #app[data-view="shop"] .catalog-card .purchase-controls > button { width:100%; }
+}
+@media screen and (min-width:850px) {
+  #app[data-view="shop"] .shop-sidebar { border-color:var(--shop-border); box-shadow:none; }
+}
