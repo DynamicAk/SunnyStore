@@ -676,7 +676,7 @@ function checkout() {
       'label',
       {},
       checked('consent', false),
-      'I agree that Sunny Store can use my contact and order details to fulfil my order. I can request deletion from My orders.',
+      'I agree that Sunny Store can use my contact and order details to fulfil my order. I can request deletion from my profile menu.',
     ),
     el('section', { class: 'checkout-summary' },
       el('h2', {}, 'Order summary'),
@@ -917,6 +917,16 @@ function openProfileMenu() {
     type: 'button', class: 'profile-menu-item', onclick: run(async () => { closeProfileMenu(); await action(); })
   }, el('span', { class: 'profile-menu-symbol', 'aria-hidden': 'true' }, symbol), el('span', {}, label), el('span', { 'aria-hidden': 'true' }, '›'));
   const accountPage = view => openAccountView(view);
+  const faqContent = el('div', { class: 'profile-faq-content', 'aria-live': 'polite' });
+  const faqSection = el('details', { class: 'profile-faq', ontoggle: async (event) => {
+    if (!event.currentTarget.open || faqContent.dataset.loaded) return;
+    faqContent.textContent = 'Loading…';
+    try {
+      const { faq } = await import('./faq.js');
+      faqContent.textContent = faq;
+      faqContent.dataset.loaded = 'true';
+    } catch { faqContent.textContent = 'Help is unavailable offline. Please try again.'; }
+  } }, el('summary', {}, 'Help & FAQs'), faqContent);
   const contactNumber = String(brand.phone || '').replace(/[^+0-9]/g, '');
   profileDrawer.replaceChildren(
     el('div', { class: 'profile-drawer-heading row between' },
@@ -927,7 +937,9 @@ function openProfileMenu() {
       el('strong', {}, account?.profile?.name || 'Guest customer')),
     el('nav', { class: 'profile-menu-links', 'aria-label': 'Account options' },
       menuAction('My profile', '◉', () => accountPage('profile')),
-      menuAction('Edit personal details', '✎', async () => { await refreshAccount(); navigate('details'); })),
+      menuAction('Edit personal details', '✎', async () => { await refreshAccount(); navigate('details'); }),
+      menuAction('Shopping cart', '▣', () => navigate('cart'))),
+    faqSection,
     el('section', { class: 'profile-contact stack' },
       el('h3', {}, 'Contact the shop'),
       el('p', {}, brand.location || 'Kirari Suleman Nagar, Delhi'),
@@ -936,7 +948,14 @@ function openProfileMenu() {
       linkWhatsApp(brand.whatsapp, 'Hello Sunny Store')),
     el('section', { class: 'profile-privacy' },
       el('h3', {}, 'Privacy'),
-      el('p', { class: 'muted' }, 'Your orders and favourites are linked to this browser. Clearing browser data or switching devices can remove access. To request data deletion, contact the shop.')),
+      el('p', { class: 'muted' }, 'Your orders and favourites are linked to this browser. Clearing browser data or switching devices can remove access.'),
+      el('button', { type: 'button', class: 'profile-delete-request', onclick: run(async () => {
+        if (!window.confirm('Submit a request to delete your customer information?')) return;
+        await customer();
+        await api('requestDeletion', {});
+        closeProfileMenu();
+        notice('Deletion request submitted.');
+      }) }, 'Request data deletion')),
     el('div', { class: 'profile-exit-actions' },
       el('a', { class: 'owner-entry-link', href: '/owner/' }, 'Store owner sign in'),
       button('Return to welcome', () => {
