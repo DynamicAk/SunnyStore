@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import { resolve, join } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 export default defineConfig({
   define: { 'import.meta.env.VITE_SUNNY_DEMO': JSON.stringify(process.env.NETLIFY === 'true' && process.env.BRANCH === 'develop' && ['branch-deploy','deploy-preview'].includes(process.env.CONTEXT) ? 'true' : 'false') },
@@ -25,6 +25,17 @@ export default defineConfig({
           .replace('sunny-shop-v1', 'sunny-shop-' + version)
           .replace('/* PRECACHE */', ',' + assets.map((asset) => JSON.stringify(asset)).join(','));
         writeFileSync(worker, source);
+        const ownerWorker = join(dist, 'owner', 'sw.js');
+        const ownerHtml = readFileSync(join(dist, 'owner', 'index.html'));
+        // All Vite-generated chunks are public application code, not runtime data.
+        const ownerAssets = readdirSync(join(dist, 'assets'), {withFileTypes:true})
+          .filter(entry => entry.isFile()).map(entry => '/assets/' + entry.name).sort();
+        const ownerSource = readFileSync(ownerWorker, 'utf8');
+        const ownerVersion = createHash('sha256').update(ownerSource).update(ownerHtml)
+          .update(readFileSync(join(dist, 'owner', 'manifest.webmanifest')))
+          .update(JSON.stringify(ownerAssets)).digest('hex').slice(0, 16);
+        writeFileSync(ownerWorker, ownerSource.replace('sunny-owner-v1', 'sunny-owner-' + ownerVersion)
+          .replace('/* PRECACHE */', ',' + ownerAssets.map(asset => JSON.stringify(asset)).join(',')));
       },
     },
   ],

@@ -150,6 +150,7 @@ async function createSession() {
   };
 }
 export async function api(action, data) {
+  if (data !== undefined && !navigator.onLine) throw Error('You are offline. Reconnect before saving changes.');
   if (previewDemo) {
     const { mockApi } = await import('./preview-demo.js');
     const role = ['catalog','config'].includes(action) ? null : (await authSession()).user();

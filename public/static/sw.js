@@ -28,8 +28,9 @@ self.addEventListener('activate', (event) =>
 );
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET') return;
+  if (event.request.method !== 'GET' || event.request.headers.has('Authorization')) return;
   const local = url.origin === self.location.origin;
+  if (local && url.pathname.startsWith('/owner/')) return;
   const shopPage = local && event.request.mode === 'navigate' && url.pathname === '/';
   const asset = local && url.pathname.startsWith('/assets/');
   const image = url.origin === 'https://res.cloudinary.com' && event.request.destination === 'image';

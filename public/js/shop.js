@@ -170,6 +170,7 @@ const jellyVisibility = typeof IntersectionObserver === 'function'
     })
   : null;
 jellyVisibility?.observe(jelly);
+document.addEventListener('visibilitychange', () => jelly.classList.toggle('motion-paused', document.hidden));
 
 function cartButton() {
   const control = button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary sunny-cart');
@@ -182,7 +183,7 @@ function celebrateAdd() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const bounds = jelly.getBoundingClientRect();
   if (bounds.bottom <= 0 || bounds.top >= innerHeight || !bounds.width) return;
-  jelly.getAnimations().forEach(animation => animation.cancel());
+  jelly.getAnimations().filter(animation => !(animation instanceof CSSAnimation)).forEach(animation => animation.cancel());
   jelly.animate([
     { transform: 'none' },
     { transform: 'scale(1.16,.76)' },
@@ -910,7 +911,7 @@ for (const [tag, attrs] of [['circle', { cx: 12, cy: 8, r: 3.5 }], ['path', { d:
   profileGlyph.append(node);
 }
 profileToggle.append(profileGlyph);
-document.querySelector('header .top').append(profileToggle);
+
 const profileDrawer = el('dialog', { class: 'profile-drawer', 'aria-labelledby': 'profile-menu-title' });
 document.body.append(profileDrawer);
 function closeProfileMenu() {
@@ -919,7 +920,7 @@ function closeProfileMenu() {
 profileDrawer.addEventListener('close', () => {
   profileToggle.setAttribute('aria-expanded', 'false');
   document.body.classList.remove('profile-menu-open');
-  profileToggle.focus({ preventScroll: true });
+  document.querySelector('.customer-mobile-nav button:last-child')?.focus({ preventScroll: true });
 });
 profileDrawer.addEventListener('click', (event) => {
   if (event.target !== profileDrawer) return;
@@ -1021,7 +1022,7 @@ themeToggle.addEventListener('click', () => {
   applyTheme(dark);
   try { localStorage.setItem('sunny.darkMode', JSON.stringify(dark)); } catch {}
 });
-document.querySelector('header .top').append(themeToggle);
+document.querySelector('header .top').prepend(themeToggle);
 applyTheme(readLocal('sunny.darkMode', false));
 function customerNav() {
   const item = (label, symbol, selected, callback) => el('button', {

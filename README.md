@@ -1,24 +1,36 @@
-# Sunny Store V1
+# Sunny Store
 
-A mobile-first grocery PWA for Kirari Suleman Nagar, Delhi. Customers browse and order at `/`, staff work at `/admin/`, and owners have additional controls at `/owner/`.
+Mobile-first grocery PWA for customers at `/` and authorized owners at `/owner/`. There is no separate admin interface. Legacy inventory-shaped database fields may remain for compatibility; inventory management is not an active UI.
 
-## Local development
+## Technology and architecture
 
-Use Node.js 22 and npm. Run `npm ci`, then `npm run dev`. The local demo at http://127.0.0.1:4173 uses disposable, in-memory data. The demo accepts an arbitrary password with `staff@example.test` or `owner@example.test`. It is bound to localhost and is only started by the demo command.
+Vanilla JavaScript, CSS, HTML, Vite, Firebase Authentication and Realtime Database, Netlify Functions, Cloudinary and Chart.js. Netlify publishes `dist/` after `npm run build`; credentials and server code stay outside the published folder.
 
-Run `npm test` for business rules, `npm run build` for the production bundle, and `npx playwright install chromium` followed by `npm run test:e2e` for mobile browser coverage.
+## Local development and testing
+
+Use Node.js 22. Run `npm ci`, `npm run dev`, `npm test`, `npm run build`, and `npx playwright install chromium` followed by `npm run test:e2e`. The localhost demo uses disposable in-memory data with owner@example.test and an arbitrary demo password; never use production credentials in tests.
+
+Firebase emulator security tests:
+```sh
+npx --yes firebase-tools@15.37.0 emulators:exec --project demo-sunny-store --config firebase/firebase.json --only auth,database "node tests/security/rules.mjs"
+```
+
+## PWA installation
+
+Open the customer site or `/owner/` separately in a supported browser over HTTPS. Choose Install app / Add to Home Screen in the browser menu when available. The owner has its own manifest, launch URL, scope and versioned static cache. Open it online once and let the service worker install before testing an offline launch. The offline owner shell displays a reconnect message, not private dashboard data. The customer retains offline catalogue and cart support. Neither worker should cache authenticated API responses.
+
+## Deployment and security
+
+Configure environment variables from `.env.example` in Netlify; never commit secrets. Use the Firebase rules in `firebase/` and restrict owner access through Firebase roles. Customer profile/favourite updates are targeted; order and other complex writes still use transactions for correctness. Existing owner pagination is partial; global catalogue search and safe distributed rate limiting require further work. Cloudinary images are resized to 800px and converted to WebP with quality levels 85%, 70%, 55%, 40%, targeting 100 KB, with a 15 MB input limit and up to three product images. Automatic asset cleanup is not yet implemented; do not bulk-delete assets.
+
+The current requested target branch is `main`. Avoid direct production data writes during tests, review CI and deployment status after commits, and use a separate development environment before risky backend changes. See [handover](docs/handover.md) for configuration; older frozen requirements are historical.
 
 ## Project map
 
 | Location | Contents |
 | --- | --- |
-| `public/` | Customer, admin and owner pages, styles, front-end modules and PWA assets |
-| `server/store.js` | Order, inventory, roles, settings, privacy, analytics and audit rules |
-| `netlify/functions/api.mjs` | Authentication, App Check, Cloudinary signatures and Firebase transactions |
-| `firebase/` | Realtime Database rules and emulator configuration |
-| `tests/` | Unit, mobile browser and Firebase emulator checks |
-| `docs/` | Frozen requirements, cloud setup, pilot and operations handover |
-
-Netlify serves generated files in `dist/`. Vite builds that directory from `public/` and keeps functions, scripts, credentials and Firebase rules outside the published files. All monetary values in application storage are in paise. Stock is stored in pieces or grams.
-
-Start with [Deployment and handover](docs/handover.md) and [Pilot acceptance](docs/pilot.md). The frozen specification is in [Frozen requirements](docs/frozen-requirements.md).
+| public/ | Customer and owner pages, shared CSS, front-end modules, PWA assets |
+| server/ | Business rules and Firebase transaction adapter |
+| netlify/functions/ | Authentication, API and Cloudinary upload signatures |
+| firebase/ | Realtime Database rules and emulator configuration |
+| tests/ | Unit, browser and security tests |

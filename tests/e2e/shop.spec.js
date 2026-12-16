@@ -80,7 +80,7 @@ test('delivery revisions require confirmation and owner tab hides activity logs'
   await detail.getByRole('button', { name: 'Accept order' }).click();
   await expect(staff.getByText(/Delivery Test · Accepted/)).toBeVisible();
   const owner = await signIn(context, true);
-  await owner.getByRole('button', { name: 'Open owner menu' }).click();
+  await owner.getByRole('button', { name: 'More', exact: true }).click();
   await owner.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Owner', exact: true }).click();
   await expect(owner.getByRole('heading', { name: 'Customer deletion requests' })).toBeVisible();
   await expect(owner.getByRole('heading', { name: 'Activity log' })).toHaveCount(0);
@@ -178,18 +178,18 @@ test('packaged quantity steppers update cart totals and respect minimum', async 
   await expect(page.locator('#cartTotal')).toHaveText('₹56.00');
 });
 
-test('top-right profile menu opens, loads FAQ and closes', async ({ page }) => {
+test('bottom navigation profile menu opens, loads FAQ and closes', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Open profile menu' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Profile', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Continue as guest' }).click();
-  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Your account' });
   await expect(menu).toBeVisible();
   await menu.getByText('Help & FAQs', { exact: true }).click();
   await expect(menu.getByText(/Orders can be placed whenever/)).toBeVisible();
   await menu.getByRole('button', { name: 'Close profile menu' }).click();
   await expect(menu).toBeHidden();
-  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
   await menu.getByRole('button', { name: 'Shopping cart' }).click();
   await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
 });
@@ -200,7 +200,7 @@ test('data deletion lives only in the profile drawer, and orders stay accessible
   await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Request data deletion' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Your account' });
   await expect(menu.getByRole('button', { name: 'Request data deletion' })).toBeVisible();
   page.once('dialog', d => d.dismiss());
@@ -214,7 +214,7 @@ test('customer can return to welcome without clearing cart', async ({ page }) =>
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
-  await page.getByRole('button', { name: 'Open profile menu' }).click();
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
   await page.getByRole('button', { name: 'Return to welcome' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to Sunny Store' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Store owner sign in' })).toBeVisible();
@@ -270,4 +270,44 @@ test('owner order controls appear without duplicate overview or inventory', asyn
   await editor.getByLabel('Type', { exact: true }).selectOption('loose');
   await expect(editor.getByLabel('Minimum purchase weight (g)')).toBeVisible();
   await expect(editor.getByLabel('Initial stock (pieces or grams)')).toHaveCount(0);
+});
+
+test('owner PWA has independent identity and a private-data-free offline shell', async ({page, context}) => {
+  await page.goto('/owner/');
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector('link[rel="manifest"]').href)).json());
+  expect(manifest.id).toBe('/owner/');
+  expect(manifest.start_url).toBe('/owner/');
+  expect(manifest.scope).toBe('/owner/');
+  expect(manifest.display).toBe('standalone');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain('/owner/sw.js');
+  const cacheEntries = await page.evaluate(async () => {
+    const names = (await caches.keys()).filter(n => n.startsWith('sunny-owner-'));
+    return (await Promise.all(names.map(async n => (await (await caches.open(n)).keys()).map(r => new URL(r.url).pathname)))).flat();
+  });
+  expect(cacheEntries).toContain('/owner/');
+  expect(cacheEntries.every(p => p === '/owner/' || p === '/owner/manifest.webmanifest' || p.startsWith('/assets/') || p.startsWith('/icons/'))).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', {name:'You are offline'})).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveCount(0);
+});
+test('customer header has theme first, no profile button, and compact scrollable categories', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name:'Continue as guest'}).click();
+  const header = page.locator('header .top');
+  await expect(header.locator('.profile-toggle')).toHaveCount(0);
+  await expect(header.locator(':scope > :first-child')).toHaveClass('theme-toggle');
+  const categories = page.getByRole('navigation', {name:'Categories'});
+  await expect(categories).toHaveCSS('scrollbar-width','none');
+  for (const width of [320,360,375,390,430,768,1024,1440]) {
+    await page.setViewportSize({width,height:800});
+    const bounds = await header.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
+    const sun = await header.locator('.theme-toggle').boundingBox();
+    const brand = await header.locator('.brand').boundingBox();
+    expect(sun.x + sun.width).toBeLessThanOrEqual(brand.x + 1);
+  }
 });

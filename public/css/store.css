@@ -1114,10 +1114,13 @@ body:has(#app[data-view]) :is(button,a,input,select,summary):focus-visible { out
 .sunny-jelly span { width:3px; height:4px; background:var(--text); border-radius:50%; translate:-5px 0; box-shadow:10px 0 var(--text); }
 .sunny-jelly::after { content:""; position:absolute; bottom:4px; width:6px; height:3px; border-bottom:2px solid var(--text); border-radius:50%; }
 @media (prefers-reduced-motion:no-preference) {
-  .sunny-jelly.visible span { animation: sunny-blink 7s infinite; }
+  .sunny-jelly.visible span { animation: sunny-blink 2s infinite; }
+  .sunny-jelly.visible { animation: sunny-jiggle 3s ease-in-out infinite; }
+  .sunny-jelly.motion-paused, .sunny-jelly.motion-paused span { animation-play-state:paused; }
   button { transition:background-color .14s, box-shadow .14s; }
   button:active:not(:disabled) { box-shadow:inset 0 0 0 100px #17203312; }
 }
+@keyframes sunny-jiggle { 0%, 64%, 100% { transform:none; } 70% { transform:rotate(-5deg) scale(1.08,.94); } 76% { transform:rotate(5deg) scale(.96,1.05); } 82% { transform:rotate(-3deg) scale(1.04,.98); } 90% { transform:none; } }
 @keyframes sunny-blink { 0%,95%,99%,100% { transform:scaleY(1); } 97% { transform:scaleY(.1); } }
 
 /* Stable catalogue purchase controls and compact cart rows. */
@@ -1320,3 +1323,28 @@ header .top .header-search input { flex:1; width:0; min-width:0; min-height:34px
 header .top .header-search .voice-button { flex:0 0 32px; width:32px; min-width:0; min-height:34px; padding:0; }
 .owner-product-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 @media(max-width:849px){header .top:has(.header-search){flex-wrap:nowrap;gap:4px}header .top:has(.header-search) .brand{font-size:1rem;white-space:nowrap;flex-shrink:0}header .top:has(.header-search) .theme-toggle,header .top:has(.header-search) .profile-toggle{flex-shrink:0}}
+
+/* Shared chrome: one header, no empty toolbar on mobile, account controls in navigation. */
+:root { --sunny-header-height:52px; --sunny-nav-height:60px; --sunny-ui-gap:10px; }
+header .top .theme-toggle { order:-1; flex:none; }
+header .top .brand { min-width:0; white-space:nowrap; }
+nav[aria-label="Categories"] { scrollbar-width:none; -ms-overflow-style:none; }
+nav[aria-label="Categories"]::-webkit-scrollbar { display:none; width:0; height:0; }
+#notice:empty { display:none; margin:0; padding:0; }
+#app[data-view] > .tools { gap:var(--sunny-ui-gap); }
+@media screen and (max-width:849px) {
+  body:has(.customer-mobile-nav), body.owner-interface:has(.owner-bottom-nav) { padding-top:calc(var(--sunny-header-height) + var(--sunny-ui-gap) + env(safe-area-inset-top,0px)); }
+  body:has(.customer-mobile-nav) > header .top, body.owner-interface:has(.owner-bottom-nav) > header .top { min-height:var(--sunny-header-height); }
+  #app[data-view="shop"] > .catalog-toolbar { display:contents; }
+  #app[data-view="shop"] > .workspace { gap:var(--sunny-ui-gap); }
+}
+@media screen and (min-width:850px) {
+  .customer-mobile-nav,.owner-bottom-nav { display:flex; justify-content:center; gap:var(--sunny-ui-gap); position:fixed; bottom:0; left:0; right:0; z-index:30; padding:4px 12px calc(4px + env(safe-area-inset-bottom,0px)); background:white; border-top:1px solid #dce6f5; }
+  .customer-mobile-nav button,.owner-bottom-nav button { display:grid; place-items:center; min-width:84px; min-height:48px; background:transparent; color:var(--text); }
+  .customer-mobile-nav .mobile-nav-active,.owner-bottom-nav .mobile-nav-active { background:#e8f0ff; color:var(--sunny-ink); }
+  #app[data-view], #app[data-staff-view="dashboard"] { padding-bottom:calc(var(--sunny-nav-height) + env(safe-area-inset-bottom,0px)); }
+  .owner-interface .workspace { grid-template-columns:minmax(0,1fr); }
+  .owner-interface .workspace-sidebar { display:none; }
+  html[data-customer-theme="dark"] :is(.customer-mobile-nav,.owner-bottom-nav) { background:#1b2535; border-color:#35435a; }
+  html[data-customer-theme="dark"] :is(.customer-mobile-nav,.owner-bottom-nav) .mobile-nav-active { background:#2a4063;color:#d5e5ff; }
+}

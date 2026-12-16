@@ -41,7 +41,28 @@ function ownerSearchMatches(p) { const q = ownerQuery.trim().toLowerCase(); retu
 function ownerProductPrice(p) { const values = list(p.variants).filter(v => v.enabled !== false).map(v => v.offer ?? v.price).filter(Number.isFinite); return values.length ? Math.min(...values) : Infinity; }
 function ownerProductRows() { const rows = list(state.products).filter(p => ownerSearchMatches(p) && (!ownerCategory || p.category === ownerCategory)); if (ownerSort === 'az' || ownerSort === 'za') rows.sort((a,b) => a.name.localeCompare(b.name) * (ownerSort === 'az' ? 1 : -1)); if (ownerSort === 'low' || ownerSort === 'high') rows.sort((a,b) => (ownerProductPrice(a) - ownerProductPrice(b)) * (ownerSort === 'low' ? 1 : -1)); return rows; }
 function updateOwnerResults() { if (tab === 'Products') { const target = document.querySelector('#owner-product-results'); if (target) target.replaceChildren(...ownerProductCards()); } else if (tab === 'Categories') { document.querySelectorAll('.simple-category-list li').forEach(li => { li.hidden = !String(li.dataset.categoryName || '').toLowerCase().includes(ownerQuery.trim().toLowerCase()); }); } }
-function ownerHeaderSearch() { const field = input('ownerSearch', ownerQuery, {type:'search', placeholder:'Search...', 'aria-label':'Search products or categories'}); field.addEventListener('input', () => { ownerQuery = field.value; updateOwnerResults(); }); const Speech = window.SpeechRecognition || window.webkitSpeechRecognition; const voice = Speech ? button('🎙', () => { try { const speech = new Speech(); speech.lang = 'en-IN'; speech.onresult = e => { ownerQuery = field.value = e.results[0][0].transcript; updateOwnerResults(); }; speech.onerror = () => notice('Voice search unavailable.'); speech.start(); } catch { notice('Voice search unavailable.'); } }, 'secondary voice-button') : null; if (voice) voice.setAttribute('aria-label','Voice search'); return el('div',{class:'search header-search'},field,voice); }
+let activeOwnerSpeech;
+function ownerHeaderSearch() {
+  const field = input('ownerSearch', ownerQuery, {type:'search', placeholder:'Search...', 'aria-label':'Search products or categories'});
+  field.addEventListener('input', () => { ownerQuery = field.value; updateOwnerResults(); });
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return el('div',{class:'search header-search'},field);
+  const voice = button('🎙', () => {
+    if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; reset(); return; }
+    if (!navigator.onLine) { notice('Reconnect to use voice search.'); return; }
+    try {
+      const speech = new Speech(); activeOwnerSpeech = speech; speech.lang = 'en-IN';
+      speech.onstart = () => { voice.classList.add('listening'); voice.textContent = '●'; voice.setAttribute('aria-label','Listening…'); voice.setAttribute('aria-pressed','true'); };
+      speech.onresult = e => { if (activeOwnerSpeech !== speech) return; ownerQuery = field.value = e.results[0][0].transcript; updateOwnerResults(); };
+      speech.onerror = e => { if (activeOwnerSpeech !== speech) return; if (e.error !== 'aborted') notice('Voice search unavailable. Try typing your search.'); activeOwnerSpeech = undefined; reset(); };
+      speech.onend = () => { if (activeOwnerSpeech === speech) activeOwnerSpeech = undefined; reset(); };
+      speech.start();
+    } catch { activeOwnerSpeech = undefined; reset(); notice('Voice search unavailable. Try typing your search.'); }
+  }, 'secondary voice-button');
+  function reset() { voice.classList.remove('listening'); voice.textContent = '🎙'; voice.setAttribute('aria-label','Voice search'); voice.setAttribute('aria-pressed','false'); }
+  reset();
+  return el('div',{class:'search header-search'},field,voice);
+}
 function goTab(name, openEditor = false) {
   addingProduct = name === 'Products' && openEditor === true;
   tab = name; viewGeneration++; render(); window.scrollTo(0,0);
@@ -71,9 +92,10 @@ function form(label, submit, ...fields) {
   return node;
 }
 async function refresh(renderNow = true) {
+  if (!navigator.onLine) return;
   const generation = viewGeneration;
   const next = await api('dashboard' + (tab === 'Products' ? '?products=1' : ['Customers','Owner'].includes(tab) ? '?full=1' : ''));
-  if (generation !== viewGeneration) return;
+  if (generation !== viewGeneration || !navigator.onLine) return;
   if (ownerPage && next.role !== 'owner') throw Error('Owner access required.');
   const newOrders = list(next.orders).filter((o) => !known.has(o.id) && o.status === 'pending');
   if (state && newOrders.length && audio && (!ownerPage || ownerSoundEnabled)) {
@@ -148,7 +170,7 @@ themeToggle.addEventListener('click', () => {
   applyOwnerTheme(dark);
   try { localStorage.setItem('sunny.darkMode', JSON.stringify(dark)); } catch {}
 });
-document.querySelector('header .top').append(themeToggle);
+document.querySelector('header .top').prepend(themeToggle);
 applyOwnerTheme(readLocal('sunny.darkMode', false));
 function ownerOrderControls() {
   const sound = el('button', { type: 'button', class: 'secondary owner-icon-action' });
@@ -391,6 +413,7 @@ async function compress(file) {
   return blob;
 }
 async function upload(file) {
+  if (!navigator.onLine) throw Error('Reconnect before uploading images.');
   const blob = await compress(file),
     { cloud, ...signed } = await api('upload', {});
   const data = new FormData();
@@ -967,12 +990,13 @@ function render() {
   const ownerToggle = ownerPage ? el('button', { type: 'button', class: 'profile-toggle', 'aria-label': 'Open owner menu', 'aria-haspopup': 'dialog', onclick: () => ownerMenu.showModal() }, '◉') : null;
   if (ownerPage) {
     const header = document.querySelector('header .top');
+    if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; }
     header.querySelector('.owner-header-toggle')?.remove();
     header.querySelector('.header-search')?.remove();
     if (['Products','Categories'].includes(tab)) header.append(ownerHeaderSearch());
     ownerToggle.replaceChildren(ownerIcon('profile'));
     ownerToggle.classList.add('owner-header-toggle');
-    header.append(ownerToggle);
+
     ownerMenu.append(
       el('div', { class: 'profile-drawer-heading row between' }, el('h2', {}, 'Owner account'),
         el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close owner menu', onclick: () => ownerMenu.close() }, '×')),
@@ -1060,13 +1084,30 @@ function render() {
   );
   updateCounts();
 }
+function showOwnerOffline() {
+  viewGeneration++;
+  unsubscribe?.(); unsubscribe = undefined;
+  state = undefined; pages = {}; known.clear(); openedOrder = undefined;
+  if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; }
+  document.querySelector('header .header-search')?.remove();
+  root.dataset.staffView = 'offline';
+  root.replaceChildren(panel('You are offline', el('p', {role:'status'}, 'Reconnect to sign in and manage orders, products or customer records. No private records are available offline.'),
+    el('a', {class:'owner-entry-link', href:'/'}, 'Back to shopping')));
+}
+window.addEventListener('offline', showOwnerOffline);
+window.addEventListener('online', () => { if (root.dataset.staffView === 'offline') location.reload(); });
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/owner/sw.js', {scope:'/owner/'}).catch(() => {}));
+}
 async function start() {
+  if (!navigator.onLine) { showOwnerOffline(); return; }
   try {
     session = await authSession();
     if (session.preview) { const banner = el('p', {class:'panel', role:'status'}, 'DEVELOPMENT DEMO — mock data only'); root.before(banner); }
     if (session.user() && !session.user().isAnonymous) await refresh();
     else signIn();
   } catch (error) {
+    if (!navigator.onLine) { showOwnerOffline(); return; }
     notice(error.message);
     if (session) signIn();
     else root.replaceChildren(el('p', {}, 'The dashboard requires an online connection.'));
