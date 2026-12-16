@@ -333,7 +333,7 @@ test('owner header and bottom navigation fit all supported widths', async ({cont
   }
   await nav.getByRole('button', {name:'More', exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Owner menu'})).toBeVisible();
-  await expect(nav.getByRole('button',{name:'More',exact:true})).toHaveAttribute('aria-expanded','true');
+  await expect(page.locator('.owner-bottom-nav button:last-child')).toHaveAttribute('aria-expanded','true');
 });
 test('theme persists on reload and cart companion respects reduced motion', async ({page}) => {
   await page.goto('/');
