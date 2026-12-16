@@ -726,7 +726,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .shop-shortcuts button:first-child { flex:1; min-height:46px; }
   .shop-shortcuts button:last-child { display:none; }
   .catalog-toolbar { padding:.5rem; margin:.65rem 0; }
-  .shop-sidebar .section-nav { padding:.15rem 0 .4rem; scrollbar-width:thin; }
+  .shop-sidebar .section-nav { padding:.15rem 0 .4rem; scrollbar-width:none; }
   .shop-sidebar .section-nav button { border-radius:99px; padding:.4rem .8rem; font-size:.85rem; }
   .category-heading { display:none; }
   .catalog-filters { gap:.35rem; margin:0; }
@@ -1328,8 +1328,8 @@ header .top .header-search .voice-button { flex:0 0 32px; width:32px; min-width:
 :root { --sunny-header-height:52px; --sunny-nav-height:60px; --sunny-ui-gap:10px; }
 header .top .theme-toggle { order:-1; flex:none; }
 header .top .brand { min-width:0; white-space:nowrap; }
-nav[aria-label="Categories"] { scrollbar-width:none; -ms-overflow-style:none; }
-nav[aria-label="Categories"]::-webkit-scrollbar { display:none; width:0; height:0; }
+.shop-sidebar nav[aria-label="Categories"] { scrollbar-width:none; -ms-overflow-style:none; }
+.shop-sidebar nav[aria-label="Categories"]::-webkit-scrollbar { display:none; width:0; height:0; }
 #notice:empty { display:none; margin:0; padding:0; }
 #app[data-view] > .tools { gap:var(--sunny-ui-gap); }
 @media screen and (max-width:849px) {
