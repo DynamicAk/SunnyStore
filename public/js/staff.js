@@ -501,7 +501,6 @@ function productEditor(product = {}) {
   if (existing.length) existing.forEach(addVariant);
   else addVariant();
   const categories = list(state.categories).sort((a, b) => a.position - b.position);
-  const matchesQuery = createMatcher(ownerQuery);
   return form(
     'Save product',
     async (data, node) => {
@@ -639,6 +638,7 @@ function products() {
 }
 function categories() {
   const categories = list(state.categories).sort((a, b) => a.position - b.position);
+  const matchesQuery = createMatcher(ownerQuery);
   return [
     panel('Add Category', form('Add Category', async data => save('category', { name: data.name }),
       field('Category Name', input('name', '', { required: true, maxlength: 80 }))),
