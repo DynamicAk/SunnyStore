@@ -311,3 +311,43 @@ test('customer header has theme first, no profile button, and compact scrollable
     expect(sun.x + sun.width).toBeLessThanOrEqual(brand.x + 1);
   }
 });
+
+test('owner header and bottom navigation fit all supported widths', async ({context}) => {
+  const page = await signIn(context, true);
+  const nav = page.getByRole('navigation', {name:'Owner mobile navigation'});
+  await nav.getByRole('button', {name:'Products', exact:true}).click();
+  const header = page.locator('header .top');
+  await expect(header.getByRole('searchbox')).toBeVisible();
+  await expect(header.locator('.profile-toggle')).toHaveCount(0);
+  for (const width of [320,360,375,390,430,768,1024,1440]) {
+    await page.setViewportSize({width,height:800});
+    const sun = await header.locator('.theme-toggle').boundingBox();
+    const brand = await header.locator('.brand').boundingBox();
+    const search = await header.getByRole('searchbox').boundingBox();
+    const footer = await nav.boundingBox();
+    expect(sun.x + sun.width).toBeLessThanOrEqual(brand.x + 1);
+    expect(brand.x + brand.width).toBeLessThanOrEqual(search.x + 1);
+    expect(search.x + search.width).toBeLessThanOrEqual(width + 1);
+    expect(footer.y).toBeGreaterThan(600);
+    expect(footer.x + footer.width).toBeLessThanOrEqual(width + 1);
+  }
+  await nav.getByRole('button', {name:'More', exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Owner menu'})).toBeVisible();
+  await expect(nav.getByRole('button',{name:'More',exact:true})).toHaveAttribute('aria-expanded','true');
+});
+test('theme persists on reload and cart companion respects reduced motion', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  await page.getByRole('button',{name:'Switch to dark mode'}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-customer-theme','dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-customer-theme','dark');
+  await expect(page.getByRole('button',{name:'Switch to light mode'})).toBeVisible();
+  const jelly = page.locator('.sunny-jelly');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(jelly.locator('span')).toHaveCSS('animation-duration','2s');
+  await expect(jelly).toHaveCSS('animation-name','sunny-jiggle');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(jelly).toHaveCSS('animation-name','none');
+  await expect(jelly.locator('span')).toHaveCSS('animation-name','none');
+});

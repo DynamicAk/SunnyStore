@@ -1041,7 +1041,7 @@ body:has(#app[data-view]) :is(button,a,input,select,summary):focus-visible { out
 
 /* Owner order summaries: readable names, semantic status and golden totals. */
 .owner-interface .staff-order-summary { color:#52627b; overflow-wrap:anywhere; }
-.owner-interface .order-summary-name { color:#151515; }
+.owner-interface .order-summary-name { color:var(--text); }
 .owner-interface .order-summary-status { color:#475977; }
 .owner-interface .order-summary-status[data-status="rejected"] { color:#b91c1c; }
 .owner-interface .order-summary-status[data-status="accepted"],
@@ -1159,7 +1159,8 @@ h1, h2, h3 { font-weight:600; }
 button { font-weight:600; }
 #app :is(h1,h2,h3,button,summary), .profile-drawer :is(h2,button),
 .owner-interface :is(h1,h2,h3,button,summary), .owner-back-shopping,
-#app .product-name-link, #app .catalog-price span { text-transform:capitalize; }
+#app .catalog-price span { text-transform:capitalize; }
+#app .product-name-link { text-transform:none; }
 #app :is(input,textarea,select), .owner-interface :is(input,textarea,select) { text-transform:none; }
 #app .product-name-link { font-family:Inter,system-ui,sans-serif; font-weight:600; }
 #app .catalog-price strong { font-weight:700; }
@@ -1267,6 +1268,7 @@ html[data-customer-theme="dark"] .owner-interface :is(.owner-bottom-nav,.dashboa
 html[data-customer-theme="dark"] .owner-interface :is(.secondary,.owner-icon-action,.staff-section-nav > .secondary) { background:#25354b;color:#d3e3ff;border-color:#415677; }
 html[data-customer-theme="dark"] .owner-bottom-nav button { color:#b6c4d9; }
 html[data-customer-theme="dark"] .owner-bottom-nav .mobile-nav-active { background:#2a4063;color:#d5e5ff; }
+html[data-customer-theme="dark"] .owner-interface .staff-order-summary { color:#b6c4d9; }
 html[data-customer-theme="dark"] .owner-interface .order-summary-amount { color:#f3c76b; }
 html[data-customer-theme="dark"] .owner-interface .order-summary-status { background:#26354a;color:#d3e3ff; }
 html[data-customer-theme="dark"] .owner-interface .order-summary-status[data-status="completed"],html[data-customer-theme="dark"] .owner-interface .order-summary-status[data-status="accepted"] { color:#75dca9; }

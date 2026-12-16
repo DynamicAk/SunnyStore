@@ -174,7 +174,10 @@ const jellyVisibility = typeof IntersectionObserver === 'function'
     })
   : null;
 jellyVisibility?.observe(jelly);
-document.addEventListener('visibilitychange', () => jelly.classList.toggle('motion-paused', document.hidden));
+document.addEventListener('visibilitychange', () => {
+  jelly.classList.toggle('motion-paused', document.hidden);
+  if (document.hidden) jelly.getAnimations().filter(animation => !('animationName' in animation)).forEach(animation => animation.cancel());
+});
 
 function cartButton() {
   const control = button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary sunny-cart');
@@ -905,7 +908,6 @@ function welcomeView() {
     el('p', { class: 'muted' }, 'No password or OTP. Your saved details and orders are linked to this browser.'))];
 }
 // Native dialog supplies modal focus containment, Escape and background inertness.
-const profileToggle = el('button', { type: 'button', class: 'profile-toggle', 'aria-label': 'Open profile menu', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
 const profileGlyph = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 profileGlyph.setAttribute('viewBox', '0 0 24 24');
 profileGlyph.setAttribute('aria-hidden', 'true');
@@ -914,7 +916,6 @@ for (const [tag, attrs] of [['circle', { cx: 12, cy: 8, r: 3.5 }], ['path', { d:
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   profileGlyph.append(node);
 }
-profileToggle.append(profileGlyph);
 
 const profileDrawer = el('dialog', { class: 'profile-drawer', 'aria-labelledby': 'profile-menu-title' });
 document.body.append(profileDrawer);
@@ -922,7 +923,7 @@ function closeProfileMenu() {
   if (profileDrawer.open) profileDrawer.close();
 }
 profileDrawer.addEventListener('close', () => {
-  profileToggle.setAttribute('aria-expanded', 'false');
+  document.querySelector('.customer-mobile-nav button:last-child')?.setAttribute('aria-expanded', 'false');
   document.body.classList.remove('profile-menu-open');
   document.querySelector('.customer-mobile-nav button:last-child')?.focus({ preventScroll: true });
 });
@@ -990,10 +991,9 @@ function openProfileMenu() {
     el('p', { class: 'profile-menu-footer muted' }, brand.name || 'Sunny Store')
   );
   profileDrawer.showModal();
-  profileToggle.setAttribute('aria-expanded', 'true');
+  document.querySelector('.customer-mobile-nav button:last-child')?.setAttribute('aria-expanded', 'true');
   document.body.classList.add('profile-menu-open');
 }
-profileToggle.addEventListener('click', openProfileMenu);
 function profileView() {
   const p = account?.profile || {};
   return [
@@ -1031,7 +1031,7 @@ applyTheme(readLocal('sunny.darkMode', false));
 function customerNav() {
   const item = (label, symbol, selected, callback) => el('button', {
     type: 'button', class: selected ? 'mobile-nav-active' : '',
-    'aria-current': selected ? 'page' : null, onclick: callback
+    'aria-current': selected ? 'page' : null, 'aria-haspopup': label === 'Profile' ? 'dialog' : null, 'aria-expanded': label === 'Profile' ? String(profileDrawer.open) : null, onclick: callback
   }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, roundedIcon(symbol)), label);
   return el('nav', { class: 'customer-mobile-nav', 'aria-label': 'Mobile customer navigation' },
     item('Home', 'M3 10.5 10.5 4a2.3 2.3 0 0 1 3 0l7.5 6.5V19a2 2 0 0 1-2 2h-4v-6a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v6H5a2 2 0 0 1-2-2Z', page === 'shop' && !onlyFavourites, () => { onlyFavourites = false; category = ''; query = ''; navigate('shop'); }),
@@ -1043,7 +1043,6 @@ function customerNav() {
 function render() {
   document.querySelector('header .header-search')?.remove();
   root.dataset.view = page;
-  profileToggle.hidden = ['welcome', 'details'].includes(page);
   const branding = settings();
   document
     .querySelector('.brand')

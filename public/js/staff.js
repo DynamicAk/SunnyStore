@@ -987,15 +987,16 @@ function render() {
     location.assign('/');
   });
   const ownerMenu = ownerPage ? el('dialog', { class: 'profile-drawer owner-menu', 'aria-label': 'Owner menu' }) : null;
-  const ownerToggle = ownerPage ? el('button', { type: 'button', class: 'profile-toggle', 'aria-label': 'Open owner menu', 'aria-haspopup': 'dialog', onclick: () => ownerMenu.showModal() }, '◉') : null;
+  if (ownerMenu) ownerMenu.addEventListener('close', () => {
+    const more = document.querySelector('.owner-bottom-nav button:last-child');
+    more?.setAttribute('aria-expanded', 'false');
+    more?.focus({preventScroll:true});
+  });
   if (ownerPage) {
     const header = document.querySelector('header .top');
     if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; }
-    header.querySelector('.owner-header-toggle')?.remove();
     header.querySelector('.header-search')?.remove();
     if (['Products','Categories'].includes(tab)) header.append(ownerHeaderSearch());
-    ownerToggle.replaceChildren(ownerIcon('profile'));
-    ownerToggle.classList.add('owner-header-toggle');
 
     ownerMenu.append(
       el('div', { class: 'profile-drawer-heading row between' }, el('h2', {}, 'Owner account'),
@@ -1080,7 +1081,7 @@ function render() {
     ...(ownerPage ? [ownerMenu, el('nav', { class: 'owner-bottom-nav', 'aria-label': 'Owner mobile navigation' },
       ...[['Dashboard','home'],['Orders','orders'],['Products','products'],['Categories','products']].map(([name, symbol]) =>
         el('button', { type: 'button', class: tab === name ? 'mobile-nav-active' : '', 'aria-current': tab === name ? 'page' : null, onclick: () => goOwner(name) }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon(symbol)), name)),
-      el('button', { type: 'button', onclick: () => ownerMenu.showModal() }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon('more')), 'More'))] : []),
+      el('button', { type: 'button', 'aria-haspopup':'dialog', 'aria-expanded':'false', onclick: event => { ownerMenu.showModal(); event.currentTarget.setAttribute('aria-expanded','true'); } }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon('more')), 'More'))] : []),
   );
   updateCounts();
 }
