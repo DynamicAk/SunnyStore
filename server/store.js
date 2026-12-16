@@ -22,6 +22,15 @@ const clean = (value, max = 200) =>
   String(value ?? '')
     .trim()
     .slice(0, max);
+const categoryName = value => clean(value, 80).replace(/\s+/g, ' ').toLowerCase();
+const defaultCategories = ['Grains & Pulses','Flour & Rice','Dairy','Oil & Ghee','Spices & Masala','Snacks & Biscuits','Beverages','Breakfast & Packaged Food','Sugar & Salt','Personal Care','Cleaning & Detergents','Household Essentials','Fruits & Vegetables'];
+function withOther(categories) {
+  const result = { ...categories };
+  const existing = items(result).find(c => categoryName(c.name) === 'other');
+  const id = existing?.id || (result.other ? 'default-other' : 'other');
+  result[id] = { id, name: 'Other', position: 9999, enabled: true };
+  return result;
+}
 const integer = (value, min, max = 100000000) => Number.isSafeInteger(value) && value >= min && value <= max;
 const key = (value) =>
   typeof value === 'string' &&
@@ -90,7 +99,7 @@ export function catalog(db) {
       'logo',
     ]),
   };
-  const categories = items(db.categories)
+  const categories = items(withOther(db.categories))
     .filter((c) => c.enabled)
     .sort((a, b) => a.position - b.position);
   const enabled = new Set(categories.map((c) => c.id));
@@ -130,6 +139,7 @@ export function dashboard(db, identity) {
   return {
     role,
     ...data,
+    categories: withOther(db.categories),
     ...(role === 'owner' ? selected(db, ['deletionRequests']) : {}),
   };
 }
@@ -189,6 +199,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion', 'saveProfile'].includes(action);
   const owner = ['settings', 'processDeletion', 'restore'].includes(action);
   requireThat(customer ? role === 'customer' : owner ? role === 'owner' : staff(role), 'Access denied', 403);
+  if (role === 'owner' && ['category','product','importProducts','importCsv'].includes(action)) db.categories = withOther(db.categories);
   let record,
     customerNotice,
     result = { ok: true };
@@ -311,13 +322,30 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       db.shopSettings.logo = input.logo;
     }
   } else if (action === 'category') {
-    record = input.id || id;
-    const name = clean(input.name, 80);
-    const previous = db.categories[record];
-    const position = input.position ?? previous?.position ??
-      Math.min(9999, Math.max(-1, ...items(db.categories).map(c => c.position || 0)) + 1);
-    requireThat(key(record) && name && integer(position, 0, 9999), 'Invalid category');
-    db.categories[record] = { id: record, name, position, enabled: input.enabled === undefined ? (previous?.enabled ?? true) : input.enabled === true };
+    const other = items(db.categories).find(c => categoryName(c.name) === 'other');
+    const nextPosition = () => Math.min(9998, Math.max(-1, ...items(db.categories).filter(c => c.id !== other.id).map(c => c.position || 0)) + 1);
+    if (input.operation === 'defaults') {
+      defaultCategories.forEach((name, index) => {
+        if (!items(db.categories).some(c => categoryName(c.name) === categoryName(name))) {
+          const record = id + '-category-' + index;
+          db.categories[record] = { id: record, name, position: nextPosition(), enabled: true };
+        }
+      });
+    } else if (input.operation === 'delete') {
+      record = input.id;
+      requireThat(key(record) && db.categories[record] && record !== other.id, 'Cannot delete this category');
+      for (const product of items(db.products)) if (product.category === record) product.category = other.id;
+      delete db.categories[record];
+    } else {
+      record = input.id || id;
+      const name = clean(input.name, 80).replace(/\s+/g, ' ');
+      const previous = db.categories[record];
+      const position = input.position ?? previous?.position ?? nextPosition();
+      requireThat(key(record) && name && integer(position, 0, 9999), 'Invalid category');
+      requireThat(record !== other.id, 'Other is a permanent category');
+      requireThat(!items(db.categories).some(c => c.id !== record && categoryName(c.name) === categoryName(name)), 'Category already exists', 409);
+      db.categories[record] = { id: record, name, position, enabled: input.enabled === undefined ? (previous?.enabled ?? true) : input.enabled === true };
+    }
   } else if (action === 'product') {
     record = input.id || id;
     const name = clean(input.name, 100);

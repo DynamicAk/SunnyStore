@@ -606,10 +606,25 @@ function products() {
 function categories() {
   const categories = list(state.categories).sort((a, b) => a.position - b.position);
   return [
-    panel('Add category', form('Add category', async data => save('category', { name: data.name }),
-      field('Category name', input('name', '', { required: true, maxlength: 80 })))),
-    panel('Existing categories', el('ul', { class: 'simple-category-list' },
-      categories.map(c => el('li', {}, c.name)))),
+    panel('Add Category', form('Add Category', async data => save('category', { name: data.name }),
+      field('Category Name', input('name', '', { required: true, maxlength: 80 }))),
+      button('Add General Categories', run(async () => {
+        if (window.confirm('Add suggested grocery categories? Existing categories will be kept.'))
+          await save('category', { operation: 'defaults' }, 'General categories added.');
+      }), 'secondary')),
+    panel('Existing Categories', el('ul', { class: 'simple-category-list' },
+      categories.map(c => el('li', {}, el('div', { class: 'row between', style: 'flex-wrap:wrap;gap:8px' },
+        el('span', {}, c.name),
+        c.name.trim().toLowerCase() === 'other' ? el('small', { class: 'muted' }, 'Default') :
+          el('div', { class: 'row', style: 'gap:8px' },
+            button('Edit', run(async () => {
+              const name = window.prompt('Edit Category Name', c.name);
+              if (name !== null && name.trim() && name.trim() !== c.name) await save('category', { id: c.id, name }, 'Category updated.');
+            }), 'secondary'),
+            button('Delete', run(async () => {
+              if (window.confirm('Delete ' + c.name + '? Its products will move to Other.'))
+                await save('category', { id: c.id, operation: 'delete' }, 'Category deleted.');
+            }), 'secondary'))))))),
   ];
 }
 function customers() {
@@ -953,7 +968,7 @@ function render() {
         el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close owner menu', onclick: () => ownerMenu.close() }, '×')),
       el('section', { class: 'profile-menu-identity' }, el('strong', {}, 'Store owner'), el('p', { class: 'muted' }, 'Manage your shop')),
       el('nav', { class: 'profile-menu-links', 'aria-label': 'Owner options' },
-        ...['Categories', 'Customers', 'Settings', 'Owner'].map(name =>
+        ...['Analytics', 'Customers', 'Settings', 'Owner'].map(name =>
           button(name, () => { ownerMenu.close(); goOwner(name); }, 'profile-menu-item'))),
       button('Sign out', signOutOwner, 'secondary'),
       el('a', { class: 'owner-entry-link owner-back-shopping', href: '/' }, 'Back to shopping'));
@@ -1029,7 +1044,7 @@ function render() {
       ),
     ),
     ...(ownerPage ? [ownerMenu, el('nav', { class: 'owner-bottom-nav', 'aria-label': 'Owner mobile navigation' },
-      ...[['Dashboard','home'],['Orders','orders'],['Products','products'],['Analytics','analytics']].map(([name, symbol]) =>
+      ...[['Dashboard','home'],['Orders','orders'],['Products','products'],['Categories','products']].map(([name, symbol]) =>
         el('button', { type: 'button', class: tab === name ? 'mobile-nav-active' : '', 'aria-current': tab === name ? 'page' : null, onclick: () => goOwner(name) }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon(symbol)), name)),
       el('button', { type: 'button', onclick: () => ownerMenu.showModal() }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon('more')), 'More'))] : []),
   );
