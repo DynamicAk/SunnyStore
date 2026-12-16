@@ -449,11 +449,13 @@ function shop() {
       recognition = undefined;
       voice.classList.remove('listening');
       voice.textContent = '🎙';
+      voice.setAttribute('aria-label', 'Voice search');
       voice.setAttribute('aria-pressed', 'false');
     };
     speech.onstart = () => {
       voice.classList.add('listening');
       voice.textContent = '●';
+      voice.setAttribute('aria-label', 'Listening…');
       voice.setAttribute('aria-pressed', 'true');
     };
     speech.onresult = (event) => {
