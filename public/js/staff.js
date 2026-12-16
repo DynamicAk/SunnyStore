@@ -16,6 +16,7 @@ import {
   orderTime,
   linkWhatsApp,
   download,
+  readLocal,
 } from './core.js';
 const root = document.querySelector('#app'),
   ownerPage = true;
@@ -105,8 +106,15 @@ function updateCounts() {
 }
 function ownerIcon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(key, value);
   const paths = {
+    home: ['M3 10.5 10.5 4a2.3 2.3 0 0 1 3 0l7.5 6.5V19a2 2 0 0 1-2 2h-4v-6a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v6H5a2 2 0 0 1-2-2Z'],
+    orders: ['M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1ZM8 11h8m-8 5h8'],
+    products: ['M4 7l8-4 8 4v10l-8 4-8-4ZM4 7l8 4 8-4M12 11v10M8 5l8 4'],
+    analytics: ['M4 4v14a2 2 0 0 0 2 2h14M8 15v-4m5 4V7m5 8V4'],
+    more: ['M5 6h14M5 12h14M5 18h14'],
+    sun: ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5'],
+    moon: ['M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3Z'],
     plus: ['M12 5v14', 'M5 12h14'],
     upload: ['M12 16V3', 'M7 8l5-5 5 5', 'M4 16v4h16v-4'],
     refresh: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
@@ -121,6 +129,21 @@ function ownerIcon(name) {
   }
   return svg;
 }
+const themeToggle = el('button', {type:'button', class:'theme-toggle'});
+function applyOwnerTheme(dark) {
+  document.documentElement.dataset.customerTheme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  themeToggle.replaceChildren(ownerIcon(dark ? 'moon' : 'sun'));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#172033' : '#2563EB');
+}
+themeToggle.addEventListener('click', () => {
+  const dark = document.documentElement.dataset.customerTheme !== 'dark';
+  applyOwnerTheme(dark);
+  try { localStorage.setItem('sunny.darkMode', JSON.stringify(dark)); } catch {}
+});
+document.querySelector('header .top').append(themeToggle);
+applyOwnerTheme(readLocal('sunny.darkMode', false));
 function ownerOrderControls() {
   const sound = el('button', { type: 'button', class: 'secondary owner-icon-action' });
   function updateSound() {
@@ -1006,9 +1029,9 @@ function render() {
       ),
     ),
     ...(ownerPage ? [ownerMenu, el('nav', { class: 'owner-bottom-nav', 'aria-label': 'Owner mobile navigation' },
-      ...[['Dashboard','⌂'],['Orders','▤'],['Products','▣'],['Analytics','▥']].map(([name, symbol]) =>
-        el('button', { type: 'button', class: tab === name ? 'mobile-nav-active' : '', 'aria-current': tab === name ? 'page' : null, onclick: () => goOwner(name) }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, symbol), name)),
-      el('button', { type: 'button', onclick: () => ownerMenu.showModal() }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, '☰'), 'More'))] : []),
+      ...[['Dashboard','home'],['Orders','orders'],['Products','products'],['Analytics','analytics']].map(([name, symbol]) =>
+        el('button', { type: 'button', class: tab === name ? 'mobile-nav-active' : '', 'aria-current': tab === name ? 'page' : null, onclick: () => goOwner(name) }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon(symbol)), name)),
+      el('button', { type: 'button', onclick: () => ownerMenu.showModal() }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon('more')), 'More'))] : []),
   );
   updateCounts();
 }
