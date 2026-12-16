@@ -37,6 +37,9 @@ self.addEventListener('fetch', (event) => {
   if (!shopPage && !asset && !image) return;
   event.respondWith(
     (async () => {
+      // The root worker may control the first owner visit before its scoped worker installs.
+      const client = event.clientId ? await self.clients.get(event.clientId) : null;
+      if (client && new URL(client.url).pathname.startsWith('/owner/')) return fetch(event.request);
       const cache = await caches.open(CACHE);
       if (!shopPage) {
         const hit = await cache.match(event.request);

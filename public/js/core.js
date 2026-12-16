@@ -93,7 +93,7 @@ export function linkWhatsApp(number, text) {
 const previewDemo = import.meta.env.VITE_SUNNY_DEMO === 'true' && /^(develop|deploy-preview-\\d+)--storesunny\\.netlify\\.app$/.test(location.hostname);
 let session;
 export async function authSession() {
-  return (session ??= createSession());
+  return (session ??= createSession().catch(error => { session = undefined; throw error; }));
 }
 async function createSession() {
   const config = await api('config');
@@ -149,7 +149,15 @@ async function createSession() {
     }),
   };
 }
-export async function api(action, data) {
+const publicRequests = new Map();
+export function api(action, data) {
+  if (data !== undefined || !['config','catalog'].includes(action)) return requestApi(action, data);
+  if (!publicRequests.has(action)) {
+    publicRequests.set(action, requestApi(action).finally(() => publicRequests.delete(action)));
+  }
+  return publicRequests.get(action);
+}
+async function requestApi(action, data) {
   if (data !== undefined && !navigator.onLine) throw Error('You are offline. Reconnect before saving changes.');
   if (previewDemo) {
     const { mockApi } = await import('./preview-demo.js');
@@ -161,14 +169,19 @@ export async function api(action, data) {
   const response = await fetch(
     '/api/' + action,
     data === undefined
-      ? { headers }
+      ? { headers, ...(isPublic ? {} : { cache:'no-store' }) }
       : {
           method: 'POST',
+          cache: 'no-store',
           headers: { ...headers, 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
         },
   );
   const result = await response.json().catch(() => ({ error: 'The store service is unavailable.' }));
+  if (response.status === 429) {
+    const seconds = Number(response.headers.get('Retry-After'));
+    throw Error('Too many requests. Try again' + (Number.isFinite(seconds) && seconds > 0 ? ' in ' + seconds + ' seconds.' : ' shortly.'));
+  }
   if (!response.ok) throw new Error(result.error || 'The request failed.');
   return result;
 }

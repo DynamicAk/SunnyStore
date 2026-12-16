@@ -21,7 +21,7 @@ Open the customer site or `/owner/` separately in a supported browser over HTTPS
 
 ## Deployment and security
 
-Configure environment variables from `.env.example` in Netlify; never commit secrets. Use the Firebase rules in `firebase/` and restrict owner access through Firebase roles. Customer profile/favourite updates are targeted; order and other complex writes still use transactions for correctness. Existing owner pagination is partial; global catalogue search and safe distributed rate limiting require further work. Cloudinary images are resized to 800px and converted to WebP with quality levels 85%, 70%, 55%, 40%, targeting 100 KB, with a 15 MB input limit and up to three product images. Automatic asset cleanup is not yet implemented; do not bulk-delete assets.
+Configure environment variables from `.env.example` in Netlify; never commit secrets. Use the Firebase rules in `firebase/` and restrict owner access through Firebase roles. Customer profile/favourite updates are targeted; order and other complex writes still use transactions for correctness. Existing owner pagination is partial; global catalogue search requires further work. Public requests are coalesced in the browser, private GETs use no-store, and signal-backed polling falls back every three minutes. Cloudinary images are resized to 800px and converted to WebP with quality levels 85%, 70%, 55%, 40%, targeting 100 KB, with a 15 MB input limit and up to three product images. Automatic asset cleanup is not yet implemented; do not bulk-delete assets.
 
 The current requested target branch is `main`. Avoid direct production data writes during tests, review CI and deployment status after commits, and use a separate development environment before risky backend changes. See [handover](docs/handover.md) for configuration; older frozen requirements are historical.
 
@@ -34,3 +34,7 @@ The current requested target branch is `main`. Avoid direct production data writ
 | netlify/functions/ | Authentication, API and Cloudinary upload signatures |
 | firebase/ | Realtime Database rules and emulator configuration |
 | tests/ | Unit, browser and security tests |
+
+### Distributed rate limiting (optional configuration)
+
+Set a strong random `SUNNY_RATE_LIMIT_SECRET` in Netlify to activate Firebase-backed counters. The secret must never be public. Public catalogue requests use Netlify's trusted client IP when available; authenticated requests use verified UID. HMAC-derived keys and counters are stored outside `/store` in `/sunnyRateLimits`, denied to clients by the existing root rules, and excluded from normal backups. Each configured request adds one small database transaction. Limits are per minute: catalogue 120, dashboard/staffPage/read 60, order placement 10, favourite 90, profile 15, upload 30, backup 3, restore 2, other mutation 40. Override individual buckets using `SUNNY_RATE_LIMITS_JSON` (positive integer limits). Exhausted limits return 429 and Retry-After. If no secret is set, rate limiting is disabled; if no trusted IP is available, the public IP limit is skipped. Counters overwrite their window on reuse but inactive keys need a separate retention cleanup policy; do not delete active counters. Monitor database usage before enabling on production. No new paid service is required.

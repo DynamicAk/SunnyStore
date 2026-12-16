@@ -1114,8 +1114,10 @@ async function start() {
   }
 }
 void start();
+let staffSyncing = false;
 async function syncStaff() {
-  if (!state || document.hidden || !navigator.onLine) return;
+  if (staffSyncing || !state || document.hidden || !navigator.onLine) return;
+  staffSyncing = true;
   try {
     const editing =
       document.activeElement?.closest('input,textarea,select,button') ||
@@ -1123,9 +1125,14 @@ async function syncStaff() {
     await refresh(['Dashboard', 'Orders'].includes(tab) && !editing);
   } catch (error) {
     notice(error.message);
-  }
+  } finally { staffSyncing = false; }
 }
-setInterval(syncStaff, 60000);
+let lastStaffPoll = 0;
+setInterval(() => {
+  const now = Date.now();
+  if (document.hidden || !navigator.onLine || now - lastStaffPoll < (unsubscribe ? 180000 : 60000)) return;
+  lastStaffPoll = now; void syncStaff();
+}, 60000);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void syncStaff();
 });

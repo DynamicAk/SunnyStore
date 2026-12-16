@@ -133,7 +133,11 @@ function navigate(view) {
   render();
   window.scrollTo(0, 0);
 }
-async function refreshCatalog() {
+let catalogRequest;
+function refreshCatalog() {
+  return (catalogRequest ??= loadCatalog().finally(() => { catalogRequest = undefined; }));
+}
+async function loadCatalog() {
   const fresh = await api('catalog');
   catalog = fresh;
   loaded = true;
@@ -183,7 +187,7 @@ function celebrateAdd() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const bounds = jelly.getBoundingClientRect();
   if (bounds.bottom <= 0 || bounds.top >= innerHeight || !bounds.width) return;
-  jelly.getAnimations().filter(animation => !(animation instanceof CSSAnimation)).forEach(animation => animation.cancel());
+  jelly.getAnimations().filter(animation => !('animationName' in animation)).forEach(animation => animation.cancel());
   jelly.animate([
     { transform: 'none' },
     { transform: 'scale(1.16,.76)' },
@@ -1092,7 +1096,12 @@ async function syncOrders() {
     /* The last successfully loaded order history remains visible. */
   }
 }
-setInterval(syncOrders, 60000);
+let lastOrderPoll = 0;
+setInterval(() => {
+  const now = Date.now();
+  if (document.hidden || !navigator.onLine || now - lastOrderPoll < (watching ? 180000 : 60000)) return;
+  lastOrderPoll = now; void syncOrders();
+}, 60000);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void syncOrders();
 });

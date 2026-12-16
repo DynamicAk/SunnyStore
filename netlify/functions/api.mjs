@@ -4,6 +4,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { catalog, dashboard, roleFor, requireThat } from '../../server/store.js';
 import { transact } from '../../server/firebase-store.js';
+import { enforceLimit, RateLimitError } from '../../server/rate-limit.js';
 const env = process.env;
 const json = (data, status = 200, cache = 'no-store') =>
   Response.json(data, { status, headers: { 'Cache-Control': cache } });
@@ -40,7 +41,19 @@ function services() {
     });
   return { db: getDatabase(app).ref('store'), auth: getAuth(app) };
 }
-export default async (request) => {
+async function readRole(db, identity) {
+  if (identity.provider !== 'password') return roleFor({}, identity);
+  const value = (await db.child('userRoles/' + identity.uid).get()).val();
+  return roleFor({ userRoles: { [identity.uid]: value } }, identity);
+}
+async function limit(db, subject, action, method) {
+  const secret = env.SUNNY_RATE_LIMIT_SECRET;
+  if (!secret || !subject) return;
+  let overrides = {};
+  try { overrides = JSON.parse(env.SUNNY_RATE_LIMITS_JSON || '{}') || {}; } catch {}
+  await enforceLimit(db.root, {secret, subject, action, method, overrides});
+}
+export default async (request, context) => {
   let stage = 'request', operation = 'unknown';
   try {
     const url = new URL(request.url);
@@ -53,6 +66,8 @@ export default async (request) => {
     const { db, auth } = services();
     stage = 'database-catalog';
     if (request.method === 'GET' && action === 'catalog') {
+      // Netlify supplies the client IP via its trusted function context.
+      await limit(db, context?.ip ? 'ip:' + context.ip : null, action, request.method);
       const parts = ['products', 'categories', 'shopSettings'];
       const values = await Promise.all(parts.map((p) => db.child(p).get()));
       return json(
@@ -72,10 +87,12 @@ export default async (request) => {
       if (!error.status) diagnostic(stage, operation, error);
       return json({ error: 'Sign in again to continue.' }, 401);
     }
+    stage = 'rate-limit';
+    await limit(db, 'uid:' + identity.uid, action, request.method);
     stage = 'database-read';
     if (request.method === 'GET') {
       if (action === 'staffPage') {
-        const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
+        const role = await readRole(db, identity);
         requireThat(role === 'owner', 'Staff access required', 403);
         const kind = url.searchParams.get('kind'), cursor = url.searchParams.get('cursor');
         requireThat(['orders','products'].includes(kind), 'Unknown page');
@@ -121,18 +138,19 @@ export default async (request) => {
           });
         }
         stage = 'dashboard-role-read';
-        const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
+        const role = await readRole(db, identity);
         requireThat(role === 'owner', 'Staff access required', 403);
         stage = 'dashboard-collections';
         // Read only dashboard collections, not customer favourites,
         // idempotency keys, revisions, or other unrelated store data.
         const full = url.searchParams.get('full') === '1';
-        const parts = ['categories', 'dailyAnalytics', 'shopSettings', 'userRoles'];
+        const parts = ['categories', 'dailyAnalytics', 'shopSettings'];
         if (full) parts.push('orders', 'customers', 'products', 'inventory', 'inventoryTransactions');
         else if (url.searchParams.get('products') === '1') parts.push('products');
         if (role === 'owner') parts.push('deletionRequests');
         const snapshots = await Promise.all(parts.map(part => db.child(part).get()));
         const data = Object.fromEntries(parts.map((part, i) => [part, snapshots[i].val()]));
+        data.userRoles = { [identity.uid]: role };
         if (!full) {
           stage = 'dashboard-order-index-queries';
           const activeStatuses = ['pending','revision','accepted','preparing','ready','out_for_delivery'];
@@ -150,7 +168,7 @@ export default async (request) => {
       }
       if (action === 'backup') {
         requireThat(
-          roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity) === 'owner',
+          await readRole(db, identity) === 'owner',
           'Owner access required',
           403,
         );
@@ -171,7 +189,7 @@ export default async (request) => {
       id = randomUUID(),
       cloud = env.CLOUDINARY_CLOUD_NAME;
     if (action === 'upload') {
-      const role = roleFor({ userRoles: (await db.child('userRoles').get()).val() }, identity);
+      const role = await readRole(db, identity);
       requireThat(role === 'owner', 'Staff access required', 403);
       requireThat(
         cloud && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET,
@@ -199,6 +217,7 @@ export default async (request) => {
     }
     return json(await transact(db, identity, action, input, { id, now, cloud }));
   } catch (error) {
+    if (error instanceof RateLimitError) return Response.json({error:error.message}, {status:429, headers:{'Cache-Control':'no-store','Retry-After':String(error.retryAfter)}});
     if (!error.status) diagnostic(stage, operation, error);
     return json(
       {
