@@ -594,6 +594,9 @@ function cartView() {
       : el('p', {}, 'Your cart is empty.'),
   ];
 }
+function indiaMinute() {
+  return new Date(Date.now() + 330 * 60000).toISOString().slice(0,16);
+}
 function checkout() {
   const s = settings(),
     profile = account?.profile || {};
@@ -621,11 +624,20 @@ function checkout() {
   }
   fulfilment.addEventListener('change', show);
   show();
+  const preferred = input('preferred', '', { type: 'datetime-local', min: indiaMinute() });
+  const updatePreferredMin = () => { preferred.min = indiaMinute(); };
+  preferred.addEventListener('focus', updatePreferredMin);
+  preferred.addEventListener('change', updatePreferredMin);
   const form = el(
     'form',
     {
       class: 'panel stack',
       onsubmit: run(async () => {
+        updatePreferredMin();
+        if (preferred.value && preferred.value < preferred.min) {
+          preferred.reportValidity();
+          throw Error('Choose a preferred date and time that is not in the past (India time).');
+        }
         if (!navigator.onLine) throw Error('Reconnect before placing an order.');
         const data = values(form);
         let requestId = localStorage.getItem('sunny.orderKey');
@@ -669,7 +681,7 @@ function checkout() {
       ),
     ),
     s.upi ? el('p', {}, 'Shop UPI ID ' + s.upi) : null,
-    field('Preferred date and time (India, optional)', input('preferred', '', { type: 'datetime-local' })),
+    field('Preferred date and time (India, optional)', preferred),
     field('Special instructions (optional)', textArea('instructions')),
     el(
       'label',
@@ -986,16 +998,37 @@ function profileView() {
       button('Browse groceries', () => { onlyFavourites = false; navigate('shop'); })),
   ];
 }
+function roundedIcon(path) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k,v] of Object.entries({viewBox:'0 0 24 24', 'aria-hidden':'true', fill:'none', stroke:'currentColor', 'stroke-width':'1.8', 'stroke-linecap':'round', 'stroke-linejoin':'round'})) svg.setAttribute(k,v);
+  const p = document.createElementNS(svg.namespaceURI, 'path');
+  p.setAttribute('d',path); svg.append(p); return svg;
+}
+const themeToggle = el('button', {type:'button', class:'theme-toggle'});
+function applyTheme(dark) {
+  document.documentElement.dataset.customerTheme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  themeToggle.replaceChildren(roundedIcon(dark ? 'M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3Z' : 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5'));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#172033' : '#2563EB');
+}
+themeToggle.addEventListener('click', () => {
+  const dark = document.documentElement.dataset.customerTheme !== 'dark';
+  applyTheme(dark);
+  try { localStorage.setItem('sunny.darkMode', JSON.stringify(dark)); } catch {}
+});
+document.querySelector('header .top').append(themeToggle);
+applyTheme(readLocal('sunny.darkMode', false));
 function customerNav() {
   const item = (label, symbol, selected, callback) => el('button', {
     type: 'button', class: selected ? 'mobile-nav-active' : '',
     'aria-current': selected ? 'page' : null, onclick: callback
-  }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, symbol), label);
+  }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, roundedIcon(symbol)), label);
   return el('nav', { class: 'customer-mobile-nav', 'aria-label': 'Mobile customer navigation' },
-    item('Home', '⌂', page === 'shop' && !onlyFavourites, () => { onlyFavourites = false; category = ''; query = ''; navigate('shop'); }),
-    item('Favourites', '♡', page === 'shop' && onlyFavourites, openFavourites),
-    item('Orders', '▤', page === 'orders', () => openAccountView('orders')),
-    item('Profile', '◉', page === 'profile', openProfileMenu)
+    item('Home', 'M3 10.5 10.5 4a2.3 2.3 0 0 1 3 0l7.5 6.5V19a2 2 0 0 1-2 2h-4v-6a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v6H5a2 2 0 0 1-2-2Z', page === 'shop' && !onlyFavourites, () => { onlyFavourites = false; category = ''; query = ''; navigate('shop'); }),
+    item('Favourites', 'M20.8 5.8a5.5 5.5 0 0 0-7.8 0L12 6.9l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z', page === 'shop' && onlyFavourites, openFavourites),
+    item('Orders', 'M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1ZM8 11h8m-8 5h8', page === 'orders', () => openAccountView('orders')),
+    item('Profile', 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-2a8 8 0 0 1 16 0v2', page === 'profile', openProfileMenu)
   );
 }
 function render() {
