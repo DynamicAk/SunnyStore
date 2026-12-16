@@ -16,7 +16,7 @@ import {
   orderTime,
   linkWhatsApp,
 } from './core.js';
-import { matches, quantityForBudget } from './search.js';
+import { createMatcher, quantityForBudget, voiceSearchLanguage } from './search.js';
 const root = document.querySelector('#app');
 let catalog = readLocal('sunny.catalog', {
     products: [],
@@ -413,11 +413,13 @@ function shop() {
   );
   sorter.setAttribute('aria-label', 'Sort products');
   function show() {
+    const matchesQuery = createMatcher(query);
+    const categoryNames = new Map(catalog.categories.map(c => [c.id, c.name]));
     const products = catalog.products.filter(
       (p) =>
         (!category || p.category === category) &&
         (!onlyFavourites || isFavourite(p.id)) &&
-        matches(p, query),
+        matchesQuery(p, categoryNames.get(p.category)),
     );
     const from = (p) => Math.min(...p.variants.map(price));
     if (sort === 'name') products.sort((a, b) => a.name.localeCompare(b.name));
@@ -451,7 +453,7 @@ function shop() {
     if (recognition) { recognition.stop(); return; }
     const speech = new Speech();
     recognition = speech;
-    speech.lang = /^hi(?:-|$)/i.test(navigator.language || '') ? 'hi-IN' : 'en-IN';
+    speech.lang = voiceSearchLanguage(navigator.language);
     const reset = () => {
       if (recognition !== speech) return;
       recognition = undefined;

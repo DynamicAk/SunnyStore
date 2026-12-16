@@ -351,3 +351,28 @@ test('theme persists on reload and cart companion respects reduced motion', asyn
   await expect(jelly).toHaveCSS('animation-name','none');
   await expect(jelly.locator('span')).toHaveCSS('animation-name','none');
 });
+
+test('customer and owner use equivalent multilingual and fuzzy product search', async ({page, context}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name:'Continue as guest'}).click();
+  await expect(product(page,'Milk')).toBeVisible();
+  const owner = await signIn(context,true);
+  const nav = owner.getByRole('navigation',{name:'Owner mobile navigation'});
+  await nav.getByRole('button',{name:'Products',exact:true}).click();
+  const customerSearch = page.getByRole('searchbox',{name:'Search groceries'});
+  const ownerSearch = owner.getByRole('searchbox',{name:'Search products or categories'});
+  const ownerMilk = owner.locator('#owner-product-results article').filter({has:owner.getByText('Milk',{exact:true})});
+  await expect(ownerMilk).toBeVisible();
+  for (const term of ['milk','mlik','mlk','doodh','दूध','dairy milk']) {
+    await customerSearch.fill(term);
+    await ownerSearch.fill(term);
+    await expect(product(page,'Milk')).toBeVisible();
+    await expect(ownerMilk).toBeVisible();
+    await expect(product(page,'Sugar')).toHaveCount(0);
+    await expect(owner.locator('#owner-product-results article').filter({has:owner.getByText('Sugar',{exact:true})})).toHaveCount(0);
+  }
+  await ownerSearch.fill('diary');
+  await nav.getByRole('button',{name:'Categories',exact:true}).click();
+  await expect(owner.locator('.simple-category-list li').filter({hasText:'Dairy'})).toBeVisible();
+  await expect(owner.locator('.simple-category-list li').filter({hasText:'Pantry'})).toBeHidden();
+});

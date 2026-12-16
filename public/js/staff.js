@@ -18,6 +18,7 @@ import {
   download,
   readLocal,
 } from './core.js';
+import { createMatcher, voiceSearchLanguage } from './search.js';
 const root = document.querySelector('#app'),
   ownerPage = true;
 let unsubscribe;
@@ -37,23 +38,24 @@ function morePage(kind) {
 }
 let addingProduct = false;
 let ownerQuery = '', ownerCategory = '', ownerSort = 'default';
-function ownerSearchMatches(p) { const q = ownerQuery.trim().toLowerCase(); return !q || [p.name, p.keywords, state.categories?.[p.category]?.name].some(v => String(v || '').toLowerCase().includes(q)); }
 function ownerProductPrice(p) { const values = list(p.variants).filter(v => v.enabled !== false).map(v => v.offer ?? v.price).filter(Number.isFinite); return values.length ? Math.min(...values) : Infinity; }
-function ownerProductRows() { const rows = list(state.products).filter(p => ownerSearchMatches(p) && (!ownerCategory || p.category === ownerCategory)); if (ownerSort === 'az' || ownerSort === 'za') rows.sort((a,b) => a.name.localeCompare(b.name) * (ownerSort === 'az' ? 1 : -1)); if (ownerSort === 'low' || ownerSort === 'high') rows.sort((a,b) => (ownerProductPrice(a) - ownerProductPrice(b)) * (ownerSort === 'low' ? 1 : -1)); return rows; }
-function updateOwnerResults() { if (tab === 'Products') { const target = document.querySelector('#owner-product-results'); if (target) target.replaceChildren(...ownerProductCards()); } else if (tab === 'Categories') { document.querySelectorAll('.simple-category-list li').forEach(li => { li.hidden = !String(li.dataset.categoryName || '').toLowerCase().includes(ownerQuery.trim().toLowerCase()); }); } }
+function ownerProductRows() { const matchesQuery = createMatcher(ownerQuery); const rows = list(state.products).filter(p => matchesQuery(p, state.categories?.[p.category]?.name) && (!ownerCategory || p.category === ownerCategory)); if (ownerSort === 'az' || ownerSort === 'za') rows.sort((a,b) => a.name.localeCompare(b.name) * (ownerSort === 'az' ? 1 : -1)); if (ownerSort === 'low' || ownerSort === 'high') rows.sort((a,b) => (ownerProductPrice(a) - ownerProductPrice(b)) * (ownerSort === 'low' ? 1 : -1)); return rows; }
+function updateOwnerResults() { if (tab === 'Products') { const target = document.querySelector('#owner-product-results'); if (target) target.replaceChildren(...ownerProductCards()); } else if (tab === 'Categories') { const matchesQuery = createMatcher(ownerQuery); document.querySelectorAll('.simple-category-list li').forEach(li => { li.hidden = !matchesQuery({name:li.dataset.categoryName}); }); } }
 let activeOwnerSpeech;
 function ownerHeaderSearch() {
-  const field = input('ownerSearch', ownerQuery, {type:'search', placeholder:'Search...', 'aria-label':'Search products or categories'});
-  field.addEventListener('input', () => { ownerQuery = field.value; updateOwnerResults(); });
+  const field = input('ownerSearch', ownerQuery, {type:'search', inputmode:'search', autocomplete:'off', placeholder:'Search...', 'aria-label':'Search products or categories'});
+  function updateSearch() { ownerQuery = field.value; updateOwnerResults(); }
+  field.addEventListener('input', event => { if (!event.isComposing) updateSearch(); });
+  field.addEventListener('compositionend', updateSearch);
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Speech) return el('div',{class:'search header-search'},field);
   const voice = button('🎙', () => {
     if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; reset(); return; }
     if (!navigator.onLine) { notice('Reconnect to use voice search.'); return; }
     try {
-      const speech = new Speech(); activeOwnerSpeech = speech; speech.lang = 'en-IN';
+      const speech = new Speech(); activeOwnerSpeech = speech; speech.lang = voiceSearchLanguage(navigator.language);
       speech.onstart = () => { voice.classList.add('listening'); voice.textContent = '●'; voice.setAttribute('aria-label','Listening…'); voice.setAttribute('aria-pressed','true'); };
-      speech.onresult = e => { if (activeOwnerSpeech !== speech) return; ownerQuery = field.value = e.results[0][0].transcript; updateOwnerResults(); };
+      speech.onresult = e => { if (activeOwnerSpeech !== speech) return; if (!field.isConnected) return; field.value = e.results[0][0].transcript; updateSearch(); };
       speech.onerror = e => { if (activeOwnerSpeech !== speech) return; if (e.error !== 'aborted') notice('Voice search unavailable. Try typing your search.'); activeOwnerSpeech = undefined; reset(); };
       speech.onend = () => { if (activeOwnerSpeech === speech) activeOwnerSpeech = undefined; reset(); };
       speech.start();
@@ -499,6 +501,7 @@ function productEditor(product = {}) {
   if (existing.length) existing.forEach(addVariant);
   else addVariant();
   const categories = list(state.categories).sort((a, b) => a.position - b.position);
+  const matchesQuery = createMatcher(ownerQuery);
   return form(
     'Save product',
     async (data, node) => {
@@ -644,7 +647,7 @@ function categories() {
           await save('category', { operation: 'defaults' }, 'General categories added.');
       }), 'secondary')),
     panel('Existing Categories', el('ul', { class: 'simple-category-list' },
-      categories.map(c => el('li', { 'data-category-name': c.name, hidden: !c.name.toLowerCase().includes(ownerQuery.trim().toLowerCase()) }, el('div', { class: 'row between', style: 'flex-wrap:wrap;gap:8px' },
+      categories.map(c => el('li', { 'data-category-name': c.name, hidden: !matchesQuery({name:c.name}) }, el('div', { class: 'row between', style: 'flex-wrap:wrap;gap:8px' },
         el('span', {}, c.name),
         c.name.trim().toLowerCase() === 'other' ? el('small', { class: 'muted' }, 'Default') :
           el('div', { class: 'row', style: 'gap:8px' },
