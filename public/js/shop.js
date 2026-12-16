@@ -448,12 +448,12 @@ function shop() {
       if (recognition !== speech) return;
       recognition = undefined;
       voice.classList.remove('listening');
-      voice.textContent = 'Voice search';
+      voice.textContent = '🎙';
       voice.setAttribute('aria-pressed', 'false');
     };
     speech.onstart = () => {
       voice.classList.add('listening');
-      voice.textContent = 'Listening…';
+      voice.textContent = '●';
       voice.setAttribute('aria-pressed', 'true');
     };
     speech.onresult = (event) => {
@@ -470,7 +470,9 @@ function shop() {
     catch { reset(); notice('Voice search unavailable. Try typing your search.'); }
   }, 'secondary voice-button') : null;
   if (voice) voice.setAttribute('aria-pressed', 'false');
-  const searchBar = el('div', { class: 'search' }, search, voice);
+  const searchBar = el('div', { class: 'search header-search' }, search, voice);
+  document.querySelector('header .top').append(searchBar);
+  if (voice) { voice.setAttribute('aria-label', 'Voice search'); voice.textContent = '🎙'; }
   const filters = el(
     'div',
     { class: 'catalog-filters' },
@@ -504,7 +506,7 @@ function shop() {
     ),
   );
   return [
-    el('div', { class: 'catalog-toolbar' }, searchBar, shortcuts),
+    el('div', { class: 'catalog-toolbar' }, shortcuts),
     s.announcement ? el('p', { class: 'store-announcement' }, s.announcement) : null,
     el(
       'div',
@@ -1032,6 +1034,7 @@ function customerNav() {
   );
 }
 function render() {
+  document.querySelector('header .header-search')?.remove();
   root.dataset.view = page;
   profileToggle.hidden = ['welcome', 'details'].includes(page);
   const branding = settings();

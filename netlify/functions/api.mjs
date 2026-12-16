@@ -129,6 +129,7 @@ export default async (request) => {
         const full = url.searchParams.get('full') === '1';
         const parts = ['categories', 'dailyAnalytics', 'shopSettings', 'userRoles'];
         if (full) parts.push('orders', 'customers', 'products', 'inventory', 'inventoryTransactions');
+        else if (url.searchParams.get('products') === '1') parts.push('products');
         if (role === 'owner') parts.push('deletionRequests');
         const snapshots = await Promise.all(parts.map(part => db.child(part).get()));
         const data = Object.fromEntries(parts.map((part, i) => [part, snapshots[i].val()]));
@@ -141,7 +142,7 @@ export default async (request) => {
           ]);
           data.orders = Object.assign({}, ...orders.map(s => s.val() || {}));
           stage = 'dashboard-product-read';
-          if (Object.values(data.orders).some(o => ['pending','revision'].includes(o.status)))
+          if (!parts.includes('products') && Object.values(data.orders).some(o => ['pending','revision'].includes(o.status)))
             data.products = (await db.child('products').get()).val();
         }
         stage = 'dashboard-render';

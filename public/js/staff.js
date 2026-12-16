@@ -36,6 +36,12 @@ function morePage(kind) {
   return p?.next ? button('Load more', run(async () => { await fetchPage(kind,p.next,true); render(); })) : null;
 }
 let addingProduct = false;
+let ownerQuery = '', ownerCategory = '', ownerSort = 'default';
+function ownerSearchMatches(p) { const q = ownerQuery.trim().toLowerCase(); return !q || [p.name, p.keywords, state.categories?.[p.category]?.name].some(v => String(v || '').toLowerCase().includes(q)); }
+function ownerProductPrice(p) { const values = list(p.variants).filter(v => v.enabled !== false).map(v => v.offer ?? v.price).filter(Number.isFinite); return values.length ? Math.min(...values) : Infinity; }
+function ownerProductRows() { const rows = list(state.products).filter(p => ownerSearchMatches(p) && (!ownerCategory || p.category === ownerCategory)); if (ownerSort === 'az' || ownerSort === 'za') rows.sort((a,b) => a.name.localeCompare(b.name) * (ownerSort === 'az' ? 1 : -1)); if (ownerSort === 'low' || ownerSort === 'high') rows.sort((a,b) => (ownerProductPrice(a) - ownerProductPrice(b)) * (ownerSort === 'low' ? 1 : -1)); return rows; }
+function updateOwnerResults() { if (tab === 'Products') { const target = document.querySelector('#owner-product-results'); if (target) target.replaceChildren(...ownerProductCards()); } else if (tab === 'Categories') { document.querySelectorAll('.simple-category-list li').forEach(li => { li.hidden = !String(li.dataset.categoryName || '').toLowerCase().includes(ownerQuery.trim().toLowerCase()); }); } }
+function ownerHeaderSearch() { const field = input('ownerSearch', ownerQuery, {type:'search', placeholder:'Search...', 'aria-label':'Search products or categories'}); field.addEventListener('input', () => { ownerQuery = field.value; updateOwnerResults(); }); const Speech = window.SpeechRecognition || window.webkitSpeechRecognition; const voice = Speech ? button('🎙', () => { try { const speech = new Speech(); speech.lang = 'en-IN'; speech.onresult = e => { ownerQuery = field.value = e.results[0][0].transcript; updateOwnerResults(); }; speech.onerror = () => notice('Voice search unavailable.'); speech.start(); } catch { notice('Voice search unavailable.'); } }, 'secondary voice-button') : null; if (voice) voice.setAttribute('aria-label','Voice search'); return el('div',{class:'search header-search'},field,voice); }
 function goTab(name, openEditor = false) {
   addingProduct = name === 'Products' && openEditor === true;
   tab = name; viewGeneration++; render(); window.scrollTo(0,0);
@@ -66,7 +72,7 @@ function form(label, submit, ...fields) {
 }
 async function refresh(renderNow = true) {
   const generation = viewGeneration;
-  const next = await api('dashboard' + (['Customers','Owner'].includes(tab) ? '?full=1' : ''));
+  const next = await api('dashboard' + (tab === 'Products' ? '?products=1' : ['Customers','Owner'].includes(tab) ? '?full=1' : ''));
   if (generation !== viewGeneration) return;
   if (ownerPage && next.role !== 'owner') throw Error('Owner access required.');
   const newOrders = list(next.orders).filter((o) => !known.has(o.id) && o.status === 'pending');
@@ -81,7 +87,7 @@ async function refresh(renderNow = true) {
   }
   known = new Set(list(next.orders).map((o) => o.id));
   state = next;
-  if (renderNow && pagedTab()) await fetchPage(pagedTab());
+  if (renderNow && pagedTab() && tab !== 'Products') await fetchPage(pagedTab());
   if (generation !== viewGeneration) return;
   if (renderNow) render();
   else updateCounts();
@@ -579,11 +585,8 @@ function productSummary(p) {
     el('span', {}, [stateLabel || label, price].filter(Boolean).join(' · ')));
 }
 
-function products() {
-  return [
-    ...productActions(),
-    el('h2', {}, 'List of Products'),
-    ...((pages.products?.rows) || []).map((p) =>
+function ownerProductCards() {
+  return ownerProductRows().map(p =>
       el(
         'article',
         { class: 'panel' },
@@ -598,18 +601,38 @@ function products() {
           ),
         ),
       ),
-    ),
-    !pages.products ? el('p', { class:'muted' }, 'Loading products…') : null,
-    morePage('products'),
-  ];
+
+  );
+}
+function products() {
+  const categoryFilter = select('ownerCategory', [['','All Categories'], ...list(state.categories).map(c=>[c.id,c.name])], ownerCategory);
+  const sorter = select('ownerSort', [['default','Default'],['az','Name A–Z'],['za','Name Z–A'],['low','Price Low to High'],['high','Price High to Low']], ownerSort);
+  categoryFilter.addEventListener('change',()=>{ ownerCategory=categoryFilter.value; updateOwnerResults(); });
+  sorter.addEventListener('change',()=>{ ownerSort=sorter.value; updateOwnerResults(); });
+  return [...productActions(), el('h2',{},'List of Products'), el('div',{class:'owner-product-filters'}, field('Category',categoryFilter),field('Sort By',sorter)), el('div',{id:'owner-product-results',class:'stack'},ownerProductCards())];
 }
 function categories() {
   const categories = list(state.categories).sort((a, b) => a.position - b.position);
   return [
-    panel('Add category', form('Add category', async data => save('category', { name: data.name }),
-      field('Category name', input('name', '', { required: true, maxlength: 80 })))),
-    panel('Existing categories', el('ul', { class: 'simple-category-list' },
-      categories.map(c => el('li', {}, c.name)))),
+    panel('Add Category', form('Add Category', async data => save('category', { name: data.name }),
+      field('Category Name', input('name', '', { required: true, maxlength: 80 }))),
+      button('Add General Categories', run(async () => {
+        if (window.confirm('Add suggested grocery categories? Existing categories will be kept.'))
+          await save('category', { operation: 'defaults' }, 'General categories added.');
+      }), 'secondary')),
+    panel('Existing Categories', el('ul', { class: 'simple-category-list' },
+      categories.map(c => el('li', { 'data-category-name': c.name, hidden: !c.name.toLowerCase().includes(ownerQuery.trim().toLowerCase()) }, el('div', { class: 'row between', style: 'flex-wrap:wrap;gap:8px' },
+        el('span', {}, c.name),
+        c.name.trim().toLowerCase() === 'other' ? el('small', { class: 'muted' }, 'Default') :
+          el('div', { class: 'row', style: 'gap:8px' },
+            button('Edit', run(async () => {
+              const name = window.prompt('Edit Category Name', c.name);
+              if (name !== null && name.trim() && name.trim() !== c.name) await save('category', { id: c.id, name }, 'Category updated.');
+            }), 'secondary'),
+            button('Delete', run(async () => {
+              if (window.confirm('Delete ' + c.name + '? Its products will move to Other.'))
+                await save('category', { id: c.id, operation: 'delete' }, 'Category deleted.');
+            }), 'secondary'))))))),
   ];
 }
 function customers() {
@@ -945,6 +968,8 @@ function render() {
   if (ownerPage) {
     const header = document.querySelector('header .top');
     header.querySelector('.owner-header-toggle')?.remove();
+    header.querySelector('.header-search')?.remove();
+    if (['Products','Categories'].includes(tab)) header.append(ownerHeaderSearch());
     ownerToggle.replaceChildren(ownerIcon('profile'));
     ownerToggle.classList.add('owner-header-toggle');
     header.append(ownerToggle);
@@ -953,7 +978,7 @@ function render() {
         el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close owner menu', onclick: () => ownerMenu.close() }, '×')),
       el('section', { class: 'profile-menu-identity' }, el('strong', {}, 'Store owner'), el('p', { class: 'muted' }, 'Manage your shop')),
       el('nav', { class: 'profile-menu-links', 'aria-label': 'Owner options' },
-        ...['Categories', 'Customers', 'Settings', 'Owner'].map(name =>
+        ...['Analytics', 'Customers', 'Settings', 'Owner'].map(name =>
           button(name, () => { ownerMenu.close(); goOwner(name); }, 'profile-menu-item'))),
       button('Sign out', signOutOwner, 'secondary'),
       el('a', { class: 'owner-entry-link owner-back-shopping', href: '/' }, 'Back to shopping'));
@@ -1029,7 +1054,7 @@ function render() {
       ),
     ),
     ...(ownerPage ? [ownerMenu, el('nav', { class: 'owner-bottom-nav', 'aria-label': 'Owner mobile navigation' },
-      ...[['Dashboard','home'],['Orders','orders'],['Products','products'],['Analytics','analytics']].map(([name, symbol]) =>
+      ...[['Dashboard','home'],['Orders','orders'],['Products','products'],['Categories','products']].map(([name, symbol]) =>
         el('button', { type: 'button', class: tab === name ? 'mobile-nav-active' : '', 'aria-current': tab === name ? 'page' : null, onclick: () => goOwner(name) }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon(symbol)), name)),
       el('button', { type: 'button', onclick: () => ownerMenu.showModal() }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon('more')), 'More'))] : []),
   );
