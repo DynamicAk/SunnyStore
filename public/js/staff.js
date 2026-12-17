@@ -272,7 +272,7 @@ function orderView(order) {
       '*Order total:* ' + money(order.total),
       '',
       'Thank you for shopping with Sunny Store.'
-    ].join('\n')) || '',
+    ].join('\n'), { label: 'Send WhatsApp Message', className: 'order-whatsapp-button' }) || '',
     el(
       'ul',
       {},

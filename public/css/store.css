@@ -1360,3 +1360,8 @@ header .top .brand { min-width:0; white-space:nowrap; }
 #app[data-view="shop"] .catalog-cart-stepper output { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.7rem; }
 @media(max-width:849px) { #app[data-view="shop"] .product-purchase.purchase-loose { display:flex; flex-wrap:wrap; justify-content:space-between; } }
 @media(max-width:350px) { #app[data-view="shop"] .product-purchase.purchase-loose > .purchase-controls { grid-column:1; grid-row:3; } }
+
+/* Owner order contact action: a compact, accessible link styled as a button. */
+body.owner-interface a.order-whatsapp-button { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:44px; max-width:100%; padding:.55rem .85rem; border:1px solid #146c43; border-radius:.65rem; background:#146c43; color:#fff; font-weight:700; text-decoration:none; font-size:.9rem; }
+body.owner-interface a.order-whatsapp-button:hover { background:#105738; color:#fff; }
+body.owner-interface a.order-whatsapp-button:focus-visible { outline:2px solid currentColor; outline-offset:3px; }

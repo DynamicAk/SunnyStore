@@ -71,7 +71,7 @@ export const readLocal = (key, fallback) => {
     return fallback;
   }
 };
-export function linkWhatsApp(number, text) {
+export function linkWhatsApp(number, text, options = {}) {
   const digits = String(number || '').replace(/\D/g, '');
   return digits
     ? el(
@@ -85,8 +85,9 @@ export function linkWhatsApp(number, text) {
             encodeURIComponent(text),
           target: '_blank',
           rel: 'noopener',
+          ...(options.className ? { class: options.className } : {}),
         },
-        'WhatsApp',
+        options.label || 'WhatsApp',
       )
     : null;
 }
