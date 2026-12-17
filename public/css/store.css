@@ -1380,3 +1380,29 @@ body.owner-interface a.order-whatsapp-button:focus-visible { outline:2px solid c
 html[data-customer-theme="dark"] .profile-drawer .profile-menu-item { background:transparent; color:var(--text); }
 html[data-customer-theme="dark"] .profile-drawer .profile-menu-item:hover,html[data-customer-theme="dark"] .profile-drawer .profile-menu-item:focus-visible { background:#2a4063; }
 html[data-customer-theme="dark"] .profile-menu-symbol { color:#B8A5FF; }
+
+/* Owner catalogue: compact, touch-friendly management. */
+.owner-interface #owner-product-results { display:grid; grid-template-columns:1fr; gap:6px; }
+.owner-interface .catalog-card { display:block; padding:8px; min-width:0; }
+.owner-interface .catalog-row { display:grid; grid-template-columns:20px 40px minmax(0,1fr) auto auto; align-items:center; gap:8px; }
+.owner-interface :is(.catalog-row,.catalog-bulk) input[type=checkbox] { width:18px; height:18px; margin:0; accent-color:#7964c5; }
+.owner-interface .catalog-thumb { width:40px; height:40px; object-fit:cover; display:grid; place-items:center; border-radius:8px; background:#b8a5ff22; }
+.owner-interface .catalog-thumb svg { width:24px; height:24px; }
+.owner-interface .catalog-info { min-width:0; display:grid; gap:2px; overflow-wrap:anywhere; }
+.owner-interface .catalog-info small { opacity:.8; font-size:.78rem; }
+.owner-interface .catalog-row button { min-height:36px; padding:5px 8px; }
+.owner-interface :is(.catalog-menu,.catalog-tools) { position:relative; }
+.owner-interface :is(.catalog-menu,.catalog-tools) summary { cursor:pointer; list-style:none; padding:8px; min-height:36px; text-align:center; }
+.owner-interface :is(.catalog-menu,.catalog-tools) summary::-webkit-details-marker { display:none; }
+.owner-interface .catalog-menu[open] { z-index:5; }
+.owner-interface .catalog-menu > button { display:block; position:absolute; right:0; top:100%; min-width:140px; z-index:6; white-space:nowrap; }
+.owner-interface .catalog-menu > button:nth-of-type(2) { top:calc(100% + 38px); }
+.owner-interface .catalog-editor:not([open]) { display:none; }
+.owner-interface .catalog-editor[open] { margin-top:10px; border-top:1px solid #a7adc144; padding-top:8px; }
+.owner-interface .catalog-bulk { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0; font-size:.85rem; }
+.owner-interface .catalog-bulk label { display:flex; align-items:center; gap:5px; }
+.owner-interface .catalog-bulk button { min-height:34px; padding:5px 9px; }
+.owner-interface .catalog-tools > button { display:flex; width:100%; margin-top:4px; }
+.owner-interface .catalog-dialog { width:min(92vw,460px); max-height:80vh; overflow:auto; color:var(--text); }
+.owner-interface .catalog-dialog::backdrop { background:#0008; }
+.owner-interface .product-actions .product-action { min-height:42px; background:#b8a5ff22; border-color:#b8a5ff66; }
