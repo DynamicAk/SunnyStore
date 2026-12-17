@@ -54,8 +54,8 @@ const safeImage = (url, cloud) =>
   url.length < 600;
 const active = ['pending', 'revision', 'accepted', 'preparing', 'ready', 'out_for_delivery'];
 const next = {
-  accepted: ['preparing'],
-  preparing: ['ready', 'out_for_delivery'],
+  accepted: ['completed'],
+  preparing: ['completed'],
   ready: ['completed'],
   out_for_delivery: ['completed'],
 };
@@ -533,11 +533,12 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       delete order.proposal;
       order.status = 'pending';
     } else if (action === 'accept') {
-      requireThat(order.status === 'pending', 'Only pending orders can be accepted', 409);
+      requireThat(['pending', 'revision'].includes(order.status), 'Only pending orders can be accepted', 409);
       requireThat(
         order.fulfilment !== 'delivery' || input.radiusVerified === true,
         'Verify delivery is within 10 km',
       );
+      delete order.proposal;
       order.status = 'accepted';
     } else if (action === 'reject') {
       requireThat(
@@ -556,11 +557,9 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       );
       order.cancellationRequested = true;
     } else if (action === 'cancel') {
-      requireThat(active.includes(order.status), 'This order cannot be cancelled', 409);
-      if (['pending', 'revision'].includes(order.status)) {
-        order.status = 'cancelled';
-        delete order.proposal;
-      } else order.cancellationRequested = true;
+      requireThat(['pending', 'revision'].includes(order.status), 'Only pending orders can be cancelled', 409);
+      order.status = 'cancelled';
+      delete order.proposal;
     } else if (action === 'resolveCancellation') {
       requireThat(order.cancellationRequested && active.includes(order.status), 'No cancellation request');
       if (input.approve === true) {
@@ -569,7 +568,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       delete order.cancellationRequested;
     } else if (action === 'status') {
       requireThat(
-        !order.cancellationRequested && next[order.status]?.includes(input.status),
+        next[order.status]?.includes(input.status),
         'Invalid order transition',
         409,
       );
@@ -582,6 +581,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
         'Delivery orders must be dispatched',
       );
       order.status = input.status;
+      delete order.cancellationRequested;
       if (order.status === 'completed') {
         const total = (db.dailyAnalytics[day(now)] ??= { count: 0, value: 0, products: {} });
         total.count++;

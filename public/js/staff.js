@@ -298,111 +298,18 @@ function orderView(order) {
     ),
   );
   const decisions = el('div', { class: 'staff-decisions' });
-  if (order.proposal) details.append(el('p', {}, 'Awaiting confirmation of ' + money(order.proposal.total)));
   if (['pending', 'revision'].includes(order.status)) {
-    const revised = order.proposal || order;
-    const listNode = el('div', { class: 'stack' });
-    const variants = list(state.products)
-      .filter((p) => p.enabled && !p.deleted && state.categories?.[p.category]?.enabled)
-      .flatMap((p) =>
-        list(p.variants)
-          .filter((v) => v.enabled)
-          .map((v) => [p.id + '/' + v.id, p.name + ' · ' + v.label]),
-      );
-    function addLine(line = {}) {
-      const product = select('variant', variants, line.product + '/' + line.variant);
-      const quantity = number('quantity', line.quantity || 1, { min: 1 });
-      const price = number('price', line.unitPrice === undefined ? '' : line.unitPrice / 100, {
-        required: false,
-        step: 0.01,
-        min: 0.01,
-      });
-      const row = el(
-        'fieldset',
-        {},
-        field('Item', product),
-        field('Quantity (pieces or grams)', quantity),
-        field('New unit price (₹, optional)', price),
-      );
-      row.append(button('Remove line', () => row.remove()));
-      listNode.append(row);
-    }
-    revised.lines.forEach(addLine);
-    details.append(
-      el(
-        'details',
-        { class: 'panel order-revision' },
-        el('summary', {}, 'Revise order'),
-        form(
-          'Send for customer confirmation',
-          async (data) => {
-            const lines = [...listNode.children].map((row) => {
-              const [product, variant] = row.querySelector('select').value.split('/'),
-                price = row.querySelector('[name=price]').value;
-              return {
-                product,
-                variant,
-                quantity: Number(row.querySelector('[name=quantity]').value),
-                ...(price ? { unitPrice: paise(price) } : {}),
-              };
-            });
-            await save('revise', { id: order.id, lines, deliveryFee: paise(data.fee || 0), reason: data.reason });
-          },
-          listNode,
-          button('Add line', () => addLine()),
-          order.fulfilment === 'delivery'
-            ? field('Delivery charge (₹)', number('fee', revised.deliveryFee / 100, { step: 0.01 }))
-            : null,
-          field('Reason', input('reason', '', { maxlength: 300 })),
-        ),
-      ),
+    decisions.append(
+      button('Accept order', run(async () => {
+        if (order.fulfilment === 'delivery' && !window.confirm('Confirm that the delivery address is within 10 km.')) return;
+        await save('accept', { id: order.id, radiusVerified: order.fulfilment === 'delivery' });
+      }), 'primary'),
+      action('Reject order', 'reject'),
     );
-    const reject = form(
-      'Reject order',
-      async (data) => save('reject', { id: order.id, reason: data.reason }),
-      field('Reason', input('reason', '', { required: true, maxlength: 300 })),
-    );
-    reject.classList.add('order-reject');
-    decisions.append(reject);
+  } else if (['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status)) {
+    decisions.append(action('Mark Completed', 'status', { status: 'completed' }));
   }
-  if (order.status === 'pending')
-    decisions.prepend(
-      form(
-        'Accept order',
-        async (data, node) => save('accept', { id: order.id, radiusVerified: node.elements.radius?.checked }),
-        order.fulfilment === 'delivery'
-          ? el('label', {}, checked('radius', false), 'I verified the address is within 10 km.')
-          : null,
-      ),
-    );
   if (decisions.children.length) details.append(decisions);
-  if (order.cancellationRequested)
-    details.append(
-      form(
-        'Approve cancellation',
-        async () => save('resolveCancellation', { id: order.id, approve: true }),
-      ),
-      action('Decline cancellation', 'resolveCancellation', { approve: false }),
-    );
-  else {
-    const transitions = {
-      accepted: ['preparing', 'Start preparing'],
-      preparing:
-        order.fulfilment === 'delivery' ? ['out_for_delivery', 'Dispatch'] : ['ready', 'Ready for pickup'],
-      ready: ['completed', 'Complete order'],
-      out_for_delivery: ['completed', 'Complete order'],
-    };
-    if (transitions[order.status]) {
-      const [next, label] = transitions[order.status];
-      details.append(
-        action(label, 'status', { status: next }),
-        button(
-          'Request cancellation',
-          run(async () => save('staffCancel', { id: order.id })),
-        ),
-      );
-    }
-  }
   return el('article', { class: 'panel order-card staff-order', 'data-status': order.status }, details);
 }
 async function compress(file) {

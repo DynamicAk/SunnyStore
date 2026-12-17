@@ -42,46 +42,36 @@ test('mobile guest pickup moves from catalogue to staff acceptance and receipt',
   await openOrders(page);
   await expect(page.getByText('Accepted', { exact: true })).toBeVisible();
 });
-test('delivery revisions require confirmation and owner tab hides activity logs', async ({
-  page,
-  context,
-}) => {
+test('delivery address and simplified order workflow sync to customer', async ({ page, context }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await page.getByRole('searchbox', { name: 'Search groceries' }).fill('चावल');
-  const rice = product(page, 'Basmati Rice');
-  await rice.getByRole('button', { name: 'Add to cart' }).click();
+  await product(page, 'Basmati Rice').getByRole('button', { name: 'Add to cart' }).click();
   await page.getByRole('button', { name: /Cart · 1/ }).click();
   await page.getByLabel('Weight (g)').fill('6500');
   await page.getByLabel('Weight (g)').blur();
-  await page.getByRole('button', { name: 'Back to Shopping', exact: false }).click();
-  await checkout(page, 'Delivery Test');
+  await page.getByRole('button', { name: 'Checkout' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Delivery Test');
+  await page.getByLabel('Mobile number').fill('9999999999');
+  await page.getByRole('checkbox').check();
   await page.getByLabel('Fulfilment', { exact: true }).selectOption('delivery');
   await page.getByLabel('Delivery address').fill('Test address in Kirari');
   await place(page);
   const staff = await signIn(context);
-  const summary = staff.getByText(/Delivery Test · Pending/);
-  await summary.click();
-  await staff.getByText('Revise order', { exact: true }).click();
-  await staff.getByLabel('Delivery charge (₹)').fill('50');
-  await staff.getByLabel('Reason').first().fill('Delivery charge');
-  await staff.getByRole('button', { name: 'Send for customer confirmation' }).click();
-  await expect(staff.getByText(/Delivery Test · Revision/)).toBeVisible();
+  const card = staff.locator('article.staff-order').filter({ hasText: 'Delivery Test' });
+  await expect(card).toContainText('Test address in Kirari');
+  await card.locator('summary').click();
+  await expect(card.getByRole('button', { name: 'Reject order' })).toBeVisible();
+  await expect(card.getByText('Revise order', { exact: true })).toHaveCount(0);
+  staff.once('dialog', dialog => dialog.accept());
+  await card.getByRole('button', { name: 'Accept order' }).click();
+  await expect(card).toHaveAttribute('data-status', 'accepted');
+  if (!(await card.getByRole('button', { name: 'Mark Completed' }).isVisible())) await card.locator('summary').click();
+  await card.getByRole('button', { name: 'Mark Completed' }).click();
+  await expect(card).toHaveAttribute('data-status', 'completed');
+  await page.reload();
   await openOrders(page);
-  const order = page
-    .getByRole('article')
-    .filter({ has: page.getByText('Delivery Test · Delivery', { exact: true }) });
-  await expect(order.getByText(/New total ₹570/)).toBeVisible();
-  await order.getByRole('button', { name: 'Confirm revision' }).click();
-  await expect(order.getByText('Pending', { exact: true })).toBeVisible();
-  await staff.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await expect(summary).toBeVisible();
-  const accept = staff.getByRole('button', { name: 'Accept order' }).last();
-  if (!(await accept.isVisible())) await summary.click();
-  const detail = staff.locator('details[open]').filter({ has: summary });
-  await detail.getByRole('checkbox', { name: /within 10 km/ }).check();
-  await detail.getByRole('button', { name: 'Accept order' }).click();
-  await expect(staff.getByText(/Delivery Test · Accepted/)).toBeVisible();
+  await expect(page.locator('article.customer-order').filter({ hasText: 'Delivery Test' })).toHaveAttribute('data-status', 'completed');
   const owner = await signIn(context, true);
   await owner.getByRole('button', { name: 'More', exact: true }).click();
   await owner.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Owner', exact: true }).click();

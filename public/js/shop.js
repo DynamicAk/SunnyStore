@@ -776,63 +776,12 @@ function orders() {
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((o) => {
         const controls = [];
-        if (active(o))
-          controls.push(
-            button(
-              o.cancellationRequested
-                ? 'Cancellation requested'
-                : ['pending', 'revision'].includes(o.status)
-                  ? 'Cancel order'
-                  : 'Request cancellation',
-              run(async () => {
-                if (o.cancellationRequested) return;
-                await api('cancel', { id: o.id });
-                await refreshAccount();
-                render();
-              }),
-            ),
-          );
-        if (o.proposal)
-          controls.push(
-            el(
-              'div',
-              { class: 'panel' },
-              el('h3', {}, 'Proposed changes'),
-              el('p', {}, o.proposal.reason),
-              el(
-                'ul',
-                {},
-                o.proposal.lines.map((l) =>
-                  el(
-                    'li',
-                    {},
-                    l.name +
-                      ' ' +
-                      l.label +
-                      ' × ' +
-                      l.quantity +
-                      (l.type === 'loose' ? ' g' : '') +
-                      ' · ' +
-                      money(l.total),
-                  ),
-                ),
-              ),
-              el(
-                'p',
-                {},
-                'Delivery ' + money(o.proposal.deliveryFee) + ' · New total ' + money(o.proposal.total),
-              ),
-              button(
-                'Confirm revision',
-                run(async () => {
-                  await api('confirm', { id: o.id, proposal: o.proposal.id });
-                  await refreshAccount();
-                  render();
-                }),
-                'primary',
-              ),
-            ),
-          );
+        if (['pending', 'revision'].includes(o.status))
+          controls.push(button('Cancel order', run(async () => {
+            await api('cancel', { id: o.id });
+            await refreshAccount();
+            render();
+          })));
         const entry = el(
           'article',
           { class: 'panel order-card customer-order', 'data-status': o.status },
