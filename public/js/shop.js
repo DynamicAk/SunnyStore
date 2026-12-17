@@ -9,6 +9,7 @@ import {
   notice,
   run,
   money,
+  titleCase,
   readLocal,
   authSession,
   api,
@@ -362,15 +363,15 @@ function productFavourite(product) {
   return favourite;
 }
 function productImage(product, src, lazy = true) {
-  return src ? el('img', { class: 'product-image', src, alt: product.name, loading: lazy ? 'lazy' : 'eager' })
+  return src ? el('img', { class: 'product-image', src, alt: titleCase(product.name), loading: lazy ? 'lazy' : 'eager' })
     : el('div', { class: 'product-image fallback', 'aria-hidden': 'true' }, product.name.slice(0, 1).toUpperCase());
 }
 function productCard(product) {
-  const imageLink = el('button', { type: 'button', class: 'product-image-link', 'aria-label': 'View details for ' + product.name, onclick: () => openProduct(product) }, productImage(product, product.images?.[0]));
+  const imageLink = el('button', { type: 'button', class: 'product-image-link', 'aria-label': 'View details for ' + titleCase(product.name), onclick: () => openProduct(product) }, productImage(product, product.images?.[0]));
   return el('article', { class: 'card catalog-card' },
     el('div', { class: 'catalog-media' }, imageLink, productFavourite(product)),
     el('div', { class: 'catalog-card-body' },
-      el('h2', {}, el('button', { type: 'button', class: 'product-name-link', onclick: () => openProduct(product) }, product.name)),
+      el('h2', {}, el('button', { type: 'button', class: 'product-name-link', onclick: () => openProduct(product) }, titleCase(product.name))),
       variantPicker(product)));
 }
 function productView() {
@@ -389,7 +390,7 @@ function productView() {
     el('article', { class: 'panel product-detail-panel' },
       el('div', { class: 'detail-gallery' }, hero, thumbs),
       el('div', { class: 'detail-info stack' },
-        el('h1', {}, product.name),
+        el('h1', {}, titleCase(product.name)),
         variantPicker(product),
         el('section', { class: 'detail-description' }, el('h2', {}, 'Product details'),
           el('p', {}, product.description || 'No additional description available.')))),
@@ -593,7 +594,7 @@ function cartView() {
         { class: 'panel cart-item' },
         el('div', { class: 'cart-item-image' }, productImage(p, p.images?.[0])),
         el('div', { class: 'cart-item-info' },
-          el('h2', {}, p.name + ' · ' + (v.label ?? '')),
+          el('h2', {}, titleCase(p.name) + ' · ' + (v.label ?? '')),
           lineTotal),
         el('div', { class: 'cart-item-controls' },
           quantityStepper(quantity, loose ? looseStep() : 1, loose ? 'Weight (g)' : 'Quantity'),
@@ -716,7 +717,7 @@ function checkout() {
     el('section', { class: 'checkout-summary' },
       el('h2', {}, 'Order summary'),
       ...cart.filter(variant).map(line => el('div', { class: 'row between' },
-        el('span', {}, find(line).name + ' · ' + variant(line).label),
+        el('span', {}, titleCase(find(line).name) + ' · ' + variant(line).label),
         el('strong', {}, money(total(variant(line), line.quantity))))),
       el('div', { class: 'row between checkout-total' }, el('strong', {}, 'Product subtotal'), el('strong', {}, money(subtotal()))),
       el('p', { class: 'muted' }, 'Delivery charges, if applicable, will be confirmed by the shop.')),
@@ -745,7 +746,7 @@ function receipt(order) {
         el(
           'li',
           {},
-          line.name + ' · ' + line.label + ' × ' + line.quantity + (line.type === 'loose' ? ' g' : ''),
+          titleCase(line.name) + ' · ' + line.label + ' × ' + line.quantity + (line.type === 'loose' ? ' g' : ''),
           el('strong', {}, money(line.total)),
         ),
       ),

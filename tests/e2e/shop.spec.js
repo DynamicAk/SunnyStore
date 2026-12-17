@@ -70,7 +70,7 @@ test('delivery address and simplified order workflow sync to customer', async ({
   await card.getByRole('button', { name: 'Mark Completed' }).click();
   await expect(card).toHaveAttribute('data-status', 'completed');
   await page.reload();
-  await openOrders(page);
+  await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
   await expect(page.locator('article.customer-order').filter({ hasText: 'Delivery Test' })).toHaveAttribute('data-status', 'completed');
   const owner = await signIn(context, true);
   await owner.getByRole('button', { name: 'More', exact: true }).click();
@@ -376,6 +376,8 @@ test('customer and owner use equivalent multilingual and fuzzy product search', 
   const rice = product(page, 'Basmati Rice');
   const milk = product(page, 'Milk');
   const add = rice.getByRole('button', { name: 'Add to cart' });
+  await expect(add).toBeVisible();
+  await expect(milk.getByRole('button', { name: 'Add to cart' })).toBeVisible();
   const initial = await add.boundingBox();
   const packaged = await milk.getByRole('button', { name: 'Add to cart' }).boundingBox();
   expect(initial.width).toBe(packaged.width);

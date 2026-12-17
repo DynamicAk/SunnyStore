@@ -9,6 +9,7 @@ import {
   notice,
   run,
   money,
+  titleCase,
   list,
   authSession,
   api,
@@ -280,7 +281,7 @@ function orderView(order) {
         el(
           'li',
           {},
-          l.name +
+          titleCase(l.name) +
             ' · ' +
             l.label +
             ' × ' +
@@ -443,7 +444,7 @@ function productEditor(product = {}) {
       for (const file of imageFiles) uploaded.push(await upload(file));
       await save('product', {
         id: product.id,
-        name: data.name,
+        name: titleCase(data.name),
         description: data.description,
         keywords: data.keywords,
         category: data.category,
@@ -452,7 +453,7 @@ function productEditor(product = {}) {
         variants: lines,
       });
     },
-    field('Product name', input('name', product.name, { required: true, maxlength: 100 })),
+    field('Product name', input('name', titleCase(product.name), { required: true, maxlength: 100 })),
     field(
       'Category',
       select(
@@ -526,7 +527,7 @@ function productSummary(p) {
   const label = options.length === 1 ? options[0].label : options.length + ' options';
   const price = prices.length ? (prices.length > 1 ? 'From ' : '') + money(Math.min(...prices)) : '';
   return el('summary', { class: 'inventory-summary' },
-    el('strong', {}, p.name),
+    el('strong', {}, titleCase(p.name)),
     el('span', {}, [stateLabel || label, price].filter(Boolean).join(' · ')));
 }
 
@@ -684,7 +685,7 @@ function analytics() {
         list(popular)
           .sort((a, b) => b.count - a.count)
           .slice(0, 10)
-          .map((p) => el('li', {}, p.name + ' · ' + p.count + ' order lines')),
+          .map((p) => el('li', {}, titleCase(p.name) + ' · ' + p.count + ' order lines')),
       ),
     );
     chart?.destroy();

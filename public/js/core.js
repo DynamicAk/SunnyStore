@@ -1,5 +1,6 @@
 export const money = (value) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value / 100);
+export const titleCase = value => String(value ?? '').replace(/\p{L}[\p{L}\p{M}]*/gu, word => word[0].toLocaleUpperCase('en-IN') + word.slice(1));
 export const list = (value) => Object.values(value || {});
 export function el(tag, attrs = {}, ...children) {
   const element = document.createElement(tag);
