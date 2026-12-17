@@ -171,36 +171,23 @@ test('packaged quantity steppers update cart totals and respect minimum', async 
   await expect(page.locator('#cartTotal')).toHaveText('₹56.00');
 });
 
-test('bottom navigation profile menu opens, loads FAQ and closes', async ({ page }) => {
+test('compact profile drawer opens, closes and navigates to profile', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Profile', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
-  const menu = page.getByRole('dialog', { name: 'Your account' });
+  const menu = page.getByRole('dialog', { name: /Your account/i });
   await expect(menu).toBeVisible();
-  await menu.getByText('Help & FAQs', { exact: true }).click();
-  await expect(menu.getByText(/Orders can be placed whenever/)).toBeVisible();
+  await expect(menu.getByRole('button', { name: /Edit Details/i })).toBeVisible();
+  await expect(menu.getByText('Privacy', { exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'Request data deletion' })).toHaveCount(0);
+  await expect(menu.getByText('Help & FAQs', { exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'Shopping cart' })).toHaveCount(0);
   await menu.getByRole('button', { name: 'Close profile menu' }).click();
   await expect(menu).toBeHidden();
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
-  await menu.getByRole('button', { name: 'Shopping cart' }).click();
-  await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
-});
-
-test('data deletion lives only in the profile drawer, and orders stay accessible', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Continue as guest' }).click();
-  await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Request data deletion' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Profile', exact: true }).click();
-  const menu = page.getByRole('dialog', { name: 'Your account' });
-  await expect(menu.getByRole('button', { name: 'Request data deletion' })).toBeVisible();
-  page.once('dialog', d => d.dismiss());
-  await menu.getByRole('button', { name: 'Request data deletion' }).click();
-  await expect(menu).toBeVisible();
-  await menu.getByRole('button', { name: 'Close profile menu' }).click();
-  await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
+  await menu.getByRole('button', { name: /My Profile/i }).click();
+  await expect(page.getByRole('heading', { name: /Your profile/i })).toBeVisible();
 });
 
 test('customer can return to welcome without clearing cart', async ({ page }) => {
@@ -208,7 +195,7 @@ test('customer can return to welcome without clearing cart', async ({ page }) =>
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
-  await page.getByRole('button', { name: 'Return to welcome' }).click();
+  await page.getByRole('button', { name: /Return to welcome/i }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to Sunny Store' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Store owner sign in' })).toBeVisible();
   await page.getByRole('button', { name: 'Continue as guest' }).click();

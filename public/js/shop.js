@@ -906,53 +906,43 @@ profileDrawer.addEventListener('click', (event) => {
 });
 function openProfileMenu() {
   const brand = settings();
-  const menuAction = (label, symbol, action) => el('button', {
+  const glyph = path => el('span', { class: 'profile-menu-symbol', 'aria-hidden': 'true' }, roundedIcon(path));
+  const icons = {
+    user: 'M20 21v-2a7 7 0 0 0-7-7h-2a7 7 0 0 0-7 7v2M12 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+    edit: 'M12 20H4v-8L15 3l6 6-9 11ZM13 5l6 6',
+    phone: 'M22 16.9v3a2 2 0 0 1-2.2 2A19 19 0 0 1 3 5.2 2 2 0 0 1 5 3h3l2 5-3 2a15 15 0 0 0 7 7l2-3 6 2.9Z',
+    chat: 'M21 11.5a9 9 0 0 1-9 9 9 9 0 0 1-4-.9L3 21l1.4-5A9 9 0 1 1 21 11.5Z',
+    store: 'M3 9l2-6h14l2 6M3 9v3a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 15v6h14v-6M10 21v-5h4v5',
+    exit: 'M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7',
+  };
+  const menuAction = (label, path, action) => el('button', {
     type: 'button', class: 'profile-menu-item', onclick: run(async () => { closeProfileMenu(); await action(); })
-  }, el('span', { class: 'profile-menu-symbol', 'aria-hidden': 'true' }, symbol), el('span', {}, label), el('span', { 'aria-hidden': 'true' }, '›'));
-  const accountPage = view => openAccountView(view);
-  const faqContent = el('div', { class: 'profile-faq-content', 'aria-live': 'polite' });
-  const faqSection = el('details', { class: 'profile-faq', ontoggle: async (event) => {
-    if (!event.currentTarget.open || faqContent.dataset.loaded) return;
-    faqContent.textContent = 'Loading…';
-    try {
-      const { faq } = await import('./faq.js');
-      faqContent.textContent = faq;
-      faqContent.dataset.loaded = 'true';
-    } catch { faqContent.textContent = 'Help is unavailable offline. Please try again.'; }
-  } }, el('summary', {}, 'Help & FAQs'), faqContent);
+  }, glyph(path), el('span', {}, label), el('span', { class: 'profile-menu-chevron', 'aria-hidden': 'true' }, '›'));
+  const menuLink = (label, path, href, external = false) => el('a', {
+    class: 'profile-menu-item', href, ...(external ? { target: '_blank', rel: 'noopener' } : {})
+  }, glyph(path), el('span', {}, label), el('span', { class: 'profile-menu-chevron', 'aria-hidden': 'true' }, '›'));
   const contactNumber = String(brand.phone || '').replace(/[^+0-9]/g, '');
+  const whatsapp = linkWhatsApp(brand.whatsapp, 'Hello Sunny Store');
   profileDrawer.replaceChildren(
     el('div', { class: 'profile-drawer-heading row between' },
-      el('h2', { id: 'profile-menu-title' }, 'Your account'),
-      el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close profile menu', autofocus: true, onclick: closeProfileMenu }, '×')),
+      el('h2', { id: 'profile-menu-title' }, 'Your Account'),
+      el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close profile menu', autofocus: true, onclick: closeProfileMenu },
+        roundedIcon('M6 6l12 12M18 6L6 18'))),
     el('section', { class: 'profile-menu-identity' },
       el('span', { class: 'profile-avatar', 'aria-hidden': 'true' }, profileGlyph.cloneNode(true)),
-      el('strong', {}, account?.profile?.name || 'Guest customer')),
+      el('strong', {}, account?.profile?.name || 'Guest Customer')),
     el('nav', { class: 'profile-menu-links', 'aria-label': 'Account options' },
-      menuAction('My profile', '◉', () => accountPage('profile')),
-      menuAction('Edit personal details', '✎', async () => { await refreshAccount(); navigate('details'); }),
-      menuAction('Shopping cart', '▣', () => navigate('cart'))),
-    faqSection,
-    el('section', { class: 'profile-contact stack' },
-      el('h3', {}, 'Contact the shop'),
+      menuAction('My Profile', icons.user, () => openAccountView('profile')),
+      menuAction('Edit Details', icons.edit, async () => { await refreshAccount(); navigate('details'); })),
+    el('section', { class: 'profile-contact' },
+      el('h3', {}, 'Contact Store'),
       el('p', {}, brand.location || 'Kirari Suleman Nagar, Delhi'),
-      el('p', {}, 'Shop hours: ' + (brand.hours || '7 AM – 10 PM')),
-      contactNumber ? el('a', { href: 'tel:' + contactNumber }, 'Call shop') : null,
-      linkWhatsApp(brand.whatsapp, 'Hello Sunny Store')),
-    el('section', { class: 'profile-privacy' },
-      el('h3', {}, 'Privacy'),
-      el('p', { class: 'muted' }, 'Your orders and favourites are linked to this browser. Clearing browser data or switching devices can remove access.'),
-      el('button', { type: 'button', class: 'profile-delete-request', onclick: run(async () => {
-        if (!window.confirm('Submit a request to delete your customer information?')) return;
-        await customer();
-        await api('requestDeletion', {});
-        closeProfileMenu();
-        notice('Deletion request submitted.');
-      }) }, 'Request data deletion')),
-    el('div', { class: 'profile-exit-actions' },
-      el('a', { class: 'owner-entry-link', href: '/owner/' }, 'Store owner sign in'),
-      button('Return to welcome', () => {
-        closeProfileMenu();
+      el('p', {}, brand.hours || '7 AM – 10 PM'),
+      contactNumber ? menuLink('Call Store', icons.phone, 'tel:' + contactNumber) : null,
+      whatsapp ? menuLink('WhatsApp', icons.chat, whatsapp.href, true) : null),
+    el('nav', { class: 'profile-exit-actions', 'aria-label': 'Other options' },
+      menuLink('Store Owner Sign In', icons.store, '/owner/'),
+      menuAction('Return to Welcome', icons.exit, () => {
         localStorage.removeItem('sunny.onboardedV2');
         onlyFavourites = false;
         category = '';
