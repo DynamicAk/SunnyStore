@@ -50,8 +50,11 @@ test('delivery revisions require confirmation and owner tab hides activity logs'
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await page.getByRole('searchbox', { name: 'Search groceries' }).fill('चावल');
   const rice = product(page, 'Basmati Rice');
-  await rice.getByLabel('Weight (g)').fill('6500');
   await rice.getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('button', { name: /Cart · 1/ }).click();
+  await page.getByLabel('Weight (g)').fill('6500');
+  await page.getByLabel('Weight (g)').blur();
+  await page.getByRole('button', { name: 'Back to Shopping', exact: false }).click();
   await checkout(page, 'Delivery Test');
   await page.getByLabel('Fulfilment', { exact: true }).selectOption('delivery');
   await page.getByLabel('Delivery address').fill('Test address in Kirari');
@@ -375,4 +378,28 @@ test('customer and owner use equivalent multilingual and fuzzy product search', 
   await nav.getByRole('button',{name:'Categories',exact:true}).click();
   await expect(owner.locator('.simple-category-list li').filter({hasText:'Dairy'})).toBeVisible();
   await expect(owner.locator('.simple-category-list li').filter({hasText:'Pantry'})).toBeHidden();
+});
+
+ test('loose catalogue uses compact 250 gram increments', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  const rice = product(page, 'Basmati Rice');
+  const milk = product(page, 'Milk');
+  const add = rice.getByRole('button', { name: 'Add to cart' });
+  const initial = await add.boundingBox();
+  const packaged = await milk.getByRole('button', { name: 'Add to cart' }).boundingBox();
+  expect(initial.width).toBe(packaged.width);
+  expect(initial.height).toBe(packaged.height);
+  await expect(rice.getByLabel('Weight (g)')).toHaveCount(0);
+  await add.click();
+  await expect(rice.getByLabel('Quantity in cart')).toHaveText('250g');
+  const stepper = await rice.locator('.catalog-cart-stepper').boundingBox();
+  expect(stepper.width).toBe(initial.width);
+  expect(stepper.height).toBe(initial.height);
+  await rice.getByRole('button', { name: 'Increase quantity' }).click();
+  await expect(rice.getByLabel('Quantity in cart')).toHaveText('500g');
+  await rice.getByRole('button', { name: 'Decrease quantity' }).click();
+  await expect(rice.getByLabel('Quantity in cart')).toHaveText('250g');
+  await rice.getByRole('button', { name: 'Decrease quantity' }).click();
+  await expect(add).toBeVisible();
 });

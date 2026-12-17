@@ -1350,3 +1350,13 @@ header .top .brand { min-width:0; white-space:nowrap; }
   html[data-customer-theme="dark"] :is(.customer-mobile-nav,.owner-bottom-nav) { background:#1b2535; border-color:#35435a; }
   html[data-customer-theme="dark"] :is(.customer-mobile-nav,.owner-bottom-nav) .mobile-nav-active { background:#2a4063;color:#d5e5ff; }
 }
+
+/* Loose products share the same catalogue controls and spacing as packaged products. */
+#app[data-view="shop"] .product-purchase.purchase-loose > .purchase-controls { grid-column:2; grid-row:2; display:grid; grid-template-columns:minmax(0,1fr); flex:0 0 88px; min-width:0; }
+#app[data-view="shop"] .product-purchase.purchase-loose > .catalog-price { grid-column:1; }
+#app[data-view="shop"] .purchase-loose .variant-controls { display:none; }
+#app[data-view="shop"] .purchase-loose .catalog-action { grid-column:1; width:88px; }
+#app[data-view="shop"] .catalog-action > .catalog-cart-stepper { grid-template-columns:22px minmax(0,1fr) 22px; }
+#app[data-view="shop"] .catalog-cart-stepper output { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.7rem; }
+@media(max-width:849px) { #app[data-view="shop"] .product-purchase.purchase-loose { display:flex; flex-wrap:wrap; justify-content:space-between; } }
+@media(max-width:350px) { #app[data-view="shop"] .product-purchase.purchase-loose > .purchase-controls { grid-column:1; grid-row:3; } }

@@ -149,16 +149,26 @@ async function loadCatalog() {
     notice('Unavailable items were removed from your cart.');
   }
 }
+function looseStep() {
+  const rounding = Number(settings().rounding) || 5;
+  let a = 250, b = rounding;
+  while (b) [a, b] = [b, a % b];
+  return 250 / a * rounding;
+}
+function looseStart(v) {
+  const step = looseStep();
+  return Math.max(step, Math.ceil((v.min || 1) / step) * step);
+}
 function add(product, v, quantity) {
-  const min = v.type === 'loose' ? v.min : 1;
+  const existing = cart.find((line) => line.product === product.id && line.variant === v.id);
+  const min = v.type === 'loose' ? (v.min || 1) : 1;
   if (
     !Number.isSafeInteger(quantity) ||
-    quantity < min ||
+    quantity < 1 || (existing?.quantity || 0) + quantity < min ||
     quantity > (v.type === 'loose' ? 1000000 : 999) ||
     (v.type === 'loose' && quantity % settings().rounding)
   )
     throw Error('Enter a valid quantity or weight.');
-  const existing = cart.find((line) => line.product === product.id && line.variant === v.id);
   if (existing) {
     if (existing.quantity + quantity > (v.type === 'loose' ? 1000000 : 999))
       throw Error('The cart quantity exceeds the limit.');
@@ -200,7 +210,7 @@ function celebrateAdd() {
   ], { duration: 390, easing: 'ease-out' });
 }
 
-function quantityStepper(quantity) {
+function quantityStepper(quantity, increment = 1, labelText = 'Quantity') {
   const min = Number(quantity.min) || 1;
   const max = Number(quantity.max) || 999;
   quantity.max = String(max);
@@ -211,8 +221,8 @@ function quantityStepper(quantity) {
     quantity.dispatchEvent(new Event('input', { bubbles: true }));
     quantity.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  const minus = button('−', () => adjust(-1), 'secondary qty-minus');
-  const plus = button('+', () => adjust(1), 'secondary qty-plus');
+  const minus = button('−', () => adjust(-increment), 'secondary qty-minus');
+  const plus = button('+', () => adjust(increment), 'secondary qty-plus');
   minus.setAttribute('aria-label', 'Decrease quantity');
   plus.setAttribute('aria-label', 'Increase quantity');
   const sync = () => {
@@ -223,7 +233,7 @@ function quantityStepper(quantity) {
   quantity.addEventListener('change', sync);
   const wrapper = el('div', { class: 'quantity-stepper' }, minus, quantity, plus);
   quantity.id ||= 'sunny-quantity-' + (++quantitySequence);
-  const label = el('label', { for: quantity.id }, 'Quantity');
+  const label = el('label', { for: quantity.id }, labelText);
   sync();
   return el('div', { class: 'field quantity-field' }, label, wrapper);
 }
@@ -267,18 +277,18 @@ function variantPicker(product) {
       el('span', {}, loose ? '/ kg' : (v.label ?? '')),
     );
     form.classList.toggle('purchase-loose', loose);
-    const weight = input('quantity', loose ? Math.max(rounding, Math.ceil(v.min / rounding) * rounding) : 1, {
+    const weight = input('quantity', loose ? looseStart(v) : 1, {
       type: 'number',
       required: true,
-      min: loose ? rounding : 1,
+      min: loose ? Math.ceil((v.min || 1) / rounding) * rounding : 1,
       step: loose ? rounding : 1,
     });
     const line = cart.find(item => item.product === product.id && item.variant === v.id);
-    const increment = loose ? Math.max(rounding, Math.ceil(v.min / rounding) * rounding) : 1;
+    const increment = loose ? looseStep() : 1;
     const max = loose ? 1000000 : 999;
     if (line) {
       const minus = button('−', run(async () => {
-        if (line.quantity - increment < (loose ? v.min : 1)) {
+        if (line.quantity - increment < (loose ? Math.max(looseStart(v), v.min || 1) : 1)) {
           cart = cart.filter(item => item !== line);
         } else {
           line.quantity -= increment;
@@ -295,13 +305,13 @@ function variantPicker(product) {
       plus.setAttribute('aria-label', 'Increase quantity');
       plus.disabled = line.quantity + increment > max;
       action.replaceChildren(el('div', { class: 'catalog-cart-stepper' }, minus,
-        el('output', { 'aria-label': 'Quantity in cart', 'aria-live': 'polite' }, String(line.quantity) + (loose ? ' g' : '')), plus));
+        el('output', { 'aria-label': 'Quantity in cart', 'aria-live': 'polite' }, loose ? (line.quantity >= 1000 ? (line.quantity / 1000) + 'kg' : line.quantity + 'g') : String(line.quantity)), plus));
     } else {
-      const addButton = formButton(loose || page === 'product' ? 'Add to cart' : 'Add');
+      const addButton = formButton(page === 'product' ? 'Add to cart' : 'Add');
       addButton.setAttribute('aria-label', 'Add to cart');
       action.replaceChildren(addButton);
     }
-    if (!loose) {
+    if (!loose || page !== 'product') {
       weight.type = 'hidden';
       controls.replaceChildren(weight);
       return;
@@ -586,7 +596,7 @@ function cartView() {
           el('h2', {}, p.name + ' · ' + (v.label ?? '')),
           lineTotal),
         el('div', { class: 'cart-item-controls' },
-          loose ? field('Weight (g)', quantity) : quantityStepper(quantity),
+          quantityStepper(quantity, loose ? looseStep() : 1, loose ? 'Weight (g)' : 'Quantity'),
           button('Remove', () => {
             cart = cart.filter((item) => item !== line);
             saveCart();
