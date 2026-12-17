@@ -246,6 +246,8 @@ function orderView(order) {
       el('span', { class: 'order-summary-status', 'data-status': order.status }, status(order.status)),
       ' · ',
       el('span', { class: 'order-summary-amount' }, money(order.total)),
+      el('span', { class: 'muted', style: 'display:block; flex-basis:100%; overflow-wrap:anywhere; white-space:normal' },
+        order.fulfilment === 'delivery' ? 'Address: ' + (order.address || 'Not available') : 'Pickup from store'),
     ),
   );
   details.append(
@@ -257,9 +259,20 @@ function orderView(order) {
     el(
       'p',
       {},
-      [order.phone, order.address, order.preferred, order.instructions].filter(Boolean).join(' · '),
+      [order.phone && 'Phone: ' + order.phone, order.preferred && 'Preferred time: ' + order.preferred, order.instructions && 'Instructions: ' + order.instructions].filter(Boolean).join(' · '),
     ),
-    linkWhatsApp(order.phone, 'Hello from Sunny Store about order ' + order.id) || '',
+    linkWhatsApp(order.phone, [
+      'Hello' + (order.name ? ' ' + order.name : '') + ',',
+      '',
+      'Greetings from Sunny Store!',
+      '',
+      '*Order ID:* ' + order.id,
+      '*Status:* ' + status(order.status),
+      '*Fulfilment:* ' + status(order.fulfilment),
+      '*Order total:* ' + money(order.total),
+      '',
+      'Thank you for shopping with Sunny Store.'
+    ].join('\n')) || '',
     el(
       'ul',
       {},

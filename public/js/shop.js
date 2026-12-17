@@ -832,7 +832,17 @@ function orders() {
           el(
             'div',
             { class: 'row tools order-actions' },
-            linkWhatsApp(settings().whatsapp, 'Hello Sunny Store, I am contacting you about order ' + o.id),
+            linkWhatsApp(settings().whatsapp, [
+              'Hello Sunny Store,',
+              '',
+              'I would like to enquire about my order.',
+              '',
+              '*Order ID:* ' + o.id,
+              '*Status:* ' + status(o.status),
+              '*Order total:* ' + money(o.total),
+              '',
+              'Thank you.'
+            ].join('\n')),
             button('Print receipt', () => {
               entry.classList.add('print-target');
               document.body.classList.add('printing');
