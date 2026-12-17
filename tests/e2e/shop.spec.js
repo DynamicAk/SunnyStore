@@ -240,13 +240,11 @@ test('owner order controls appear without duplicate overview or inventory', asyn
   await expect(page.getByRole('heading', { name: 'Existing Categories', exact: true })).toBeVisible();
   await expect(page.getByLabel('Display position')).toHaveCount(0);
   await nav.getByRole('button', { name: 'Products', exact: true }).click();
-  const productTools = page.locator('.product-actions .catalog-tools');
+  const productTools = page.locator('.product-actions');
   await expect(page.locator('#owner-product-results')).toBeVisible();
-  await productTools.locator('summary').click();
-  await expect(productTools.getByRole('button', { name: 'Import CSV', exact: true })).toBeVisible();
-  await expect(productTools.getByRole('button', { name: 'Export CSV', exact: true })).toBeVisible();
-  await productTools.locator('summary').click();
-  await page.getByRole('button', { name: 'Add New Item', exact: true }).click();
+  await expect(productTools.getByRole('button', { name: 'Upload CSV', exact: true })).toBeVisible();
+  await expect(productTools.getByRole('button', { name: 'Download CSV', exact: true })).toBeVisible();
+  await productTools.getByRole('button', { name: 'Add', exact: true }).click();
   const editor = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Add new item', exact: true }) });
   await expect(editor.getByLabel('Choose image files')).toBeVisible();
   await expect(editor.getByLabel('Take photo (camera)')).toHaveAttribute('capture', 'environment');
@@ -406,4 +404,21 @@ test('customer and owner use equivalent multilingual and fuzzy product search', 
   await popup.getByRole('button',{name:'Edit Product',exact:true}).click();
   await expect(row.locator('.catalog-editor')).toHaveAttribute('open','');
   await expect(popup).toBeHidden();
+});
+
+test('owner catalogue compact actions, category chips and sort popup', async ({context}) => {
+  const page=await signIn(context,true);
+  await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  const tools=page.locator('.product-actions');
+  await expect(tools.getByRole('button')).toHaveCount(3);
+  await expect(page.locator('.owner-category-strip').getByRole('button',{name:'All',exact:true})).toHaveAttribute('aria-pressed','true');
+  const dairy=page.locator('.owner-category-strip').getByRole('button',{name:'Dairy',exact:true});
+  await dairy.click();
+  await expect(dairy).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#owner-product-results article').filter({has:page.getByText('Milk',{exact:true})})).toBeVisible();
+  await expect(page.locator('#owner-product-results article').filter({has:page.getByText('Sugar',{exact:true})})).toHaveCount(0);
+  await page.locator('.owner-filter-menu summary').click();
+  await page.getByLabel('Sort By').selectOption('low');
+  await expect(page.locator('.owner-filter-menu')).not.toHaveAttribute('open','');
+  await expect(page.locator('#owner-product-results article').first()).toHaveCSS('margin-top','0px');
 });

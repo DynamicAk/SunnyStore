@@ -150,6 +150,8 @@ function ownerIcon(name) {
     moon: ['M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3Z'],
     plus: ['M12 5v14', 'M5 12h14'],
     upload: ['M12 16V3', 'M7 8l5-5 5 5', 'M4 16v4h16v-4'],
+    download: ['M12 3v13','M7 11l5 5 5-5','M4 16v4h16v-4'],
+    filter: ['M3 4h18l-7 8v7l-4 2v-9Z'],
     refresh: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
     sound: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9a4 4 0 0 1 0 6', 'M19 6a8 8 0 0 1 0 12'],
     mute: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9l6 6', 'M22 9l-6 6'],
@@ -504,7 +506,7 @@ function productActions() {
   const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
   const editor = el('section', { class:'panel stack', hidden:!addingProduct }, el('h2', {}, 'Add new item'),
     list(state.categories).length ? productEditor() : el('p', {}, 'Create a category first.'));
-  const importButton = el('button', { type:'button', class:'secondary product-action', onclick:() => picker.click() }, ownerIcon('upload'), 'Import CSV');
+  const importButton = el('button', { type:'button', class:'secondary product-action', title:'Upload CSV', 'aria-label':'Upload CSV', onclick:() => picker.click() }, ownerIcon('upload'), 'Upload');
   picker.addEventListener('change', run(async () => {
     const file = picker.files[0]; picker.value = '';
     if (!file) return;
@@ -520,7 +522,9 @@ function productActions() {
     } finally { importButton.disabled = false; }
   }));
   return [el('div', { class:'product-actions' },
-    el('button', { type:'button', class:'secondary product-action', onclick:() => { addingProduct = editor.hidden; editor.hidden = !addingProduct; } }, ownerIcon('plus'), 'Add New Item'), el('details',{class:'catalog-tools'},el('summary',{},'More'),importButton,button('Export CSV', exportCatalog),picker)), editor];
+    el('button', { type:'button', class:'secondary product-action', 'aria-expanded':String(addingProduct), onclick:e => { addingProduct = editor.hidden; editor.hidden = !addingProduct; e.currentTarget.setAttribute('aria-expanded',String(addingProduct)); } }, ownerIcon('plus'), 'Add'),
+    importButton,
+    el('button',{type:'button',class:'secondary product-action',title:'Download CSV','aria-label':'Download CSV',onclick:exportCatalog},ownerIcon('download'),'Download'),picker), editor];
 }
 function exportCatalog() {
   download('sunny-products.csv',csv([
@@ -548,7 +552,7 @@ function openBulkPrices(products) {
   },...fields.map(x=>field(titleCase(x.p.name)+' · '+x.v.label,x.control))),button('Cancel',()=>dialog.close()));
   dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
 }
-document.addEventListener('click',event=>{document.querySelectorAll('.catalog-menu[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});});
+document.addEventListener('click',event=>{document.querySelectorAll('.catalog-menu[open],.owner-filter-menu[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});});
 function ownerProductCards() {
   const rows=ownerProductRows();
   if(!rows.length)return [el('p',{class:'muted'},'No matching products.')];
@@ -576,12 +580,25 @@ function ownerProductCards() {
   });
 }
 function products() {
-  const categoryFilter=select('ownerCategory',[['','All Categories'],...list(state.categories).map(c=>[c.id,c.name])],ownerCategory);
+  const categories = list(state.categories).sort((a,b)=>(a.position ?? 0)-(b.position ?? 0));
+  const choices = [['','All'],...categories.map(c=>[c.id,titleCase(c.name)])];
+  const strip = el('div',{class:'owner-category-strip',role:'group','aria-label':'Product categories'});
+  const chips = choices.map(([id,label])=>el('button',{
+    type:'button',class:'owner-category-chip secondary','aria-pressed':String(ownerCategory===id),
+    onclick:()=>{
+      ownerCategory=id; selectedProducts.clear();
+      chips.forEach((chip,i)=>chip.setAttribute('aria-pressed',String(choices[i][0]===id)));
+      updateOwnerResults();
+    }
+  },label));
+  strip.append(...chips);
   const sorter=select('ownerSort',[['default','Default'],['az','Name A–Z'],['za','Name Z–A'],['low','Price Low to High'],['high','Price High to Low']],ownerSort);
-  categoryFilter.addEventListener('change',()=>{ownerCategory=categoryFilter.value;selectedProducts.clear();updateOwnerResults();});
-  sorter.addEventListener('change',()=>{ownerSort=sorter.value;updateOwnerResults();});
-  queueMicrotask(updateBulkBar);
-  return [...productActions(),el('div',{class:'owner-product-filters'},field('Category',categoryFilter),field('Sort By',sorter)),el('div',{id:'owner-bulk-bar',class:'catalog-bulk'}),el('div',{id:'owner-product-results',class:'stack'},ownerProductCards())];
+  const filter=el('details',{class:'owner-filter-menu'},el('summary',{'aria-label':'Filter and sort products',title:'Filter and sort products'},ownerIcon('filter')),
+    el('div',{class:'owner-filter-popup'},field('Sort By',sorter)));
+  sorter.addEventListener('change',()=>{ownerSort=sorter.value;updateOwnerResults();filter.open=false;filter.querySelector('summary').focus();});
+  filter.addEventListener('keydown',e=>{if(e.key==='Escape'){filter.open=false;filter.querySelector('summary').focus();}});
+  queueMicrotask(()=>{updateBulkBar();const active=strip.querySelector('[aria-pressed="true"]');if(active)strip.scrollLeft=Math.max(0,active.offsetLeft-strip.offsetLeft);});
+  return [...productActions(),el('div',{class:'owner-product-filters'},strip,filter),el('div',{id:'owner-bulk-bar',class:'catalog-bulk'}),el('div',{id:'owner-product-results',class:'stack'},ownerProductCards())];
 }
 function categories() {
   const categories = list(state.categories).sort((a, b) => a.position - b.position);
