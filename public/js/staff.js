@@ -533,7 +533,7 @@ function updateBulkBar() {
   if(!bar)return;
   const rows=ownerProductRows().filter(p=>!p.deleted);
   const chosen=rows.filter(p=>selectedProducts.has(p.id));
-  bar.replaceChildren(el('label',{},el('input',{type:'checkbox',checked:rows.length>0&&chosen.length===rows.length,disabled:!rows.length,onchange:e=>{rows.forEach(p=>e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id));updateOwnerResults();}}),'Select All'),el('span',{},chosen.length+' Selected'),chosen.length?button('Bulk Prices',()=>openBulkPrices(chosen)):null,chosen.length?button('Clear',()=>{selectedProducts.clear();updateOwnerResults();}):null);
+  bar.replaceChildren(el('label',{},el('input',{type:'checkbox',checked:rows.length>0&&chosen.length===rows.length,disabled:!rows.length,onchange:e=>{rows.forEach(p=>e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id));updateOwnerResults();}}),'Select All'),el('span',{},chosen.length+' Selected'),...(chosen.length ? [button('Bulk Prices',()=>openBulkPrices(chosen)),button('Clear',()=>{selectedProducts.clear();updateOwnerResults();})] : []));
 }
 function openBulkPrices(products) {
   const variants=products.flatMap(p=>list(p.variants).map(v=>({p,v})));
@@ -548,6 +548,7 @@ function openBulkPrices(products) {
   },...fields.map(x=>field(titleCase(x.p.name)+' · '+x.v.label,x.control))),button('Cancel',()=>dialog.close()));
   dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
 }
+document.addEventListener('click',event=>{document.querySelectorAll('.catalog-menu[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});});
 function ownerProductCards() {
   const rows=ownerProductRows();
   if(!rows.length)return [el('p',{class:'muted'},'No matching products.')];
@@ -556,9 +557,17 @@ function ownerProductCards() {
     const label=p.deleted?'Deleted':p.enabled===false?'Hidden':!options.length?'No Active Options':options.length===1?options[0].label:options.length+' Options';
     const editor=el('details',{class:'catalog-editor'},el('summary',{},'Edit Product'));
     editor.addEventListener('toggle',()=>{if(editor.open&&editor.children.length===1)editor.append(productEditor(p));});
-    const menu=el('details',{class:'catalog-menu'},el('summary',{'aria-label':'Actions for '+p.name},'⋮'),
-      button('Edit Product',()=>{editor.open=true;menu.open=false;}),
-      button(p.deleted?'Recover Product':'Delete Product',run(async()=>{if(confirm((p.deleted?'Recover ':'Delete ')+p.name+'?'))await save('productState',{id:p.id,mode:p.deleted?'recover':'delete'});})));
+    const menu=el('details',{class:'catalog-menu'},el('summary',{'aria-label':'Actions for '+titleCase(p.name)},'⋮'),
+      el('div',{class:'catalog-menu-popup'},
+        button('Edit Product',()=>{editor.open=true;menu.open=false;}),
+        button(p.deleted?'Recover Product':'Delete Product',run(async()=>{
+          menu.open=false;
+          if(confirm((p.deleted?'Recover ':'Delete ')+p.name+'?'))await save('productState',{id:p.id,mode:p.deleted?'recover':'delete'});
+        }))));
+    menu.addEventListener('toggle',()=>{
+      if(menu.open) document.querySelectorAll('.catalog-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
+    });
+    menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},
       el('input',{type:'checkbox','aria-label':'Select '+p.name,disabled:!!p.deleted,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
       p.images?.[0]?el('img',{class:'catalog-thumb',src:p.images[0],alt:'',loading:'lazy'}):el('span',{class:'catalog-thumb'},ownerIcon('products')),

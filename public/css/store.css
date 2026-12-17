@@ -1383,7 +1383,8 @@ html[data-customer-theme="dark"] .profile-menu-symbol { color:#B8A5FF; }
 
 /* Owner catalogue: compact, touch-friendly management. */
 .owner-interface #owner-product-results { display:grid; grid-template-columns:1fr; gap:6px; }
-.owner-interface .catalog-card { display:block; padding:8px; min-width:0; }
+.owner-interface .catalog-card { display:block; position:relative; overflow:visible; padding:8px; min-width:0; }
+.owner-interface .catalog-card:has(.catalog-menu[open]) { z-index:20; }
 .owner-interface .catalog-row { display:grid; grid-template-columns:20px 40px minmax(0,1fr) auto auto; align-items:center; gap:8px; }
 .owner-interface :is(.catalog-row,.catalog-bulk) input[type=checkbox] { width:18px; height:18px; margin:0; accent-color:#7964c5; }
 .owner-interface .catalog-thumb { width:40px; height:40px; object-fit:cover; display:grid; place-items:center; border-radius:8px; background:#b8a5ff22; }
@@ -1395,8 +1396,11 @@ html[data-customer-theme="dark"] .profile-menu-symbol { color:#B8A5FF; }
 .owner-interface :is(.catalog-menu,.catalog-tools) summary { cursor:pointer; list-style:none; padding:8px; min-height:36px; text-align:center; }
 .owner-interface :is(.catalog-menu,.catalog-tools) summary::-webkit-details-marker { display:none; }
 .owner-interface .catalog-menu[open] { z-index:5; }
-.owner-interface .catalog-menu > button { display:block; position:absolute; right:0; top:100%; min-width:140px; z-index:6; white-space:nowrap; }
-.owner-interface .catalog-menu > button:nth-of-type(2) { top:calc(100% + 38px); }
+.owner-interface .catalog-menu-popup { position:absolute; right:0; top:calc(100% + 4px); z-index:21; min-width:154px; display:grid; gap:3px; padding:5px; border:1px solid #a7adc166; border-radius:10px; background:var(--card-bg,#fff); box-shadow:0 6px 20px #0002; }
+.owner-interface .catalog-menu-popup button { display:block; width:100%; text-align:left; white-space:nowrap; min-height:40px; }
+html[data-customer-theme="dark"] .owner-interface .catalog-menu-popup { background:#1b2535; }
+.owner-interface .catalog-menu-popup button:last-child { color:#b42318; }
+html[data-customer-theme="dark"] .owner-interface .catalog-menu-popup button:last-child { color:#fca5a5; }
 .owner-interface .catalog-editor:not([open]) { display:none; }
 .owner-interface .catalog-editor[open] { margin-top:10px; border-top:1px solid #a7adc144; padding-top:8px; }
 .owner-interface .catalog-bulk { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0; font-size:.85rem; }

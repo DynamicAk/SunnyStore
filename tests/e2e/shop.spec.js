@@ -382,3 +382,24 @@ test('customer and owner use equivalent multilingual and fuzzy product search', 
   await rice.getByRole('button', { name: 'Decrease quantity' }).click();
   await expect(add).toBeVisible();
 });
+
+ test('owner catalogue bulk toolbar and row action popup render correctly', async ({ context }) => {
+  const owner = await signIn(context,true);
+  await owner.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  const bar=owner.locator('#owner-bulk-bar');
+  await expect(bar).toContainText('0 Selected');
+  await expect(bar).not.toContainText(/null|undefined/i);
+  const row=owner.locator('#owner-product-results article').filter({has:owner.getByText('Milk',{exact:true})});
+  await expect(row).toBeVisible();
+  await row.getByRole('checkbox').check();
+  await expect(bar).toContainText('1 Selected');
+  await bar.getByRole('button',{name:'Clear',exact:true}).click();
+  await expect(bar).not.toContainText(/null|undefined/i);
+  await row.locator('.catalog-menu summary').click();
+  const popup=row.locator('.catalog-menu-popup');
+  await expect(popup).toBeVisible();
+  await expect(row).toHaveCSS('overflow','visible');
+  await popup.getByRole('button',{name:'Edit Product',exact:true}).click();
+  await expect(row.locator('.catalog-editor')).toHaveAttribute('open','');
+  await expect(popup).toBeHidden();
+});
