@@ -240,8 +240,12 @@ test('owner order controls appear without duplicate overview or inventory', asyn
   await expect(page.getByRole('heading', { name: 'Existing Categories', exact: true })).toBeVisible();
   await expect(page.getByLabel('Display position')).toHaveCount(0);
   await nav.getByRole('button', { name: 'Products', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Import CSV', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'List of Products', exact: true })).toBeVisible();
+  const productTools = page.locator('.product-actions .catalog-tools');
+  await expect(page.locator('#owner-product-results')).toBeVisible();
+  await productTools.locator('summary').click();
+  await expect(productTools.getByRole('button', { name: 'Import CSV', exact: true })).toBeVisible();
+  await expect(productTools.getByRole('button', { name: 'Export CSV', exact: true })).toBeVisible();
+  await productTools.locator('summary').click();
   await page.getByRole('button', { name: 'Add New Item', exact: true }).click();
   const editor = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Add new item', exact: true }) });
   await expect(editor.getByLabel('Choose image files')).toBeVisible();
