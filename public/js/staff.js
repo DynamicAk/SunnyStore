@@ -38,10 +38,11 @@ function morePage(kind) {
   return p?.next ? button('Load more', run(async () => { await fetchPage(kind,p.next,true); render(); })) : null;
 }
 let addingProduct = false;
+const selectedProducts = new Set();
 let ownerQuery = '', ownerCategory = '', ownerSort = 'default';
 function ownerProductPrice(p) { const values = list(p.variants).filter(v => v.enabled !== false).map(v => v.offer ?? v.price).filter(Number.isFinite); return values.length ? Math.min(...values) : Infinity; }
 function ownerProductRows() { const matchesQuery = createMatcher(ownerQuery); const rows = list(state.products).filter(p => matchesQuery(p, state.categories?.[p.category]?.name) && (!ownerCategory || p.category === ownerCategory)); if (ownerSort === 'az' || ownerSort === 'za') rows.sort((a,b) => a.name.localeCompare(b.name) * (ownerSort === 'az' ? 1 : -1)); if (ownerSort === 'low' || ownerSort === 'high') rows.sort((a,b) => (ownerProductPrice(a) - ownerProductPrice(b)) * (ownerSort === 'low' ? 1 : -1)); return rows; }
-function updateOwnerResults() { if (tab === 'Products') { const target = document.querySelector('#owner-product-results'); if (target) target.replaceChildren(...ownerProductCards()); } else if (tab === 'Categories') { const matchesQuery = createMatcher(ownerQuery); document.querySelectorAll('.simple-category-list li').forEach(li => { li.hidden = !matchesQuery({name:li.dataset.categoryName}); }); } }
+function updateOwnerResults() { if (tab === 'Products') { const target = document.querySelector('#owner-product-results'); if (target) { target.replaceChildren(...ownerProductCards()); updateBulkBar(); } } else if (tab === 'Categories') { const matchesQuery = createMatcher(ownerQuery); document.querySelectorAll('.simple-category-list li').forEach(li => { li.hidden = !matchesQuery({name:li.dataset.categoryName}); }); } }
 let activeOwnerSpeech;
 function ownerHeaderSearch() {
   const field = input('ownerSearch', ownerQuery, {type:'search', inputmode:'search', autocomplete:'off', placeholder:'Search...', 'aria-label':'Search products or categories'});
@@ -68,6 +69,7 @@ function ownerHeaderSearch() {
 }
 function goTab(name, openEditor = false) {
   addingProduct = name === 'Products' && openEditor === true;
+  selectedProducts.clear();
   tab = name; viewGeneration++; render(); window.scrollTo(0,0);
   if (['Orders','Products','Customers','Owner'].includes(name)) void refresh().catch(e => notice(e.message));
 }
@@ -518,44 +520,59 @@ function productActions() {
     } finally { importButton.disabled = false; }
   }));
   return [el('div', { class:'product-actions' },
-    el('button', { type:'button', class:'secondary product-action', onclick:() => { addingProduct = editor.hidden; editor.hidden = !addingProduct; } }, ownerIcon('plus'), 'Add New Item'), importButton, picker), editor];
+    el('button', { type:'button', class:'secondary product-action', onclick:() => { addingProduct = editor.hidden; editor.hidden = !addingProduct; } }, ownerIcon('plus'), 'Add New Item'), el('details',{class:'catalog-tools'},el('summary',{},'More'),importButton,button('Export CSV', exportCatalog),picker)), editor];
 }
-function productSummary(p) {
-  const options = list(p.variants).filter(v => v.enabled !== false);
-  const prices = options.map(v => v.offer ?? v.price).filter(Number.isFinite);
-  const stateLabel = p.deleted ? 'Deleted' : !p.enabled ? 'Disabled' : !options.length ? 'No active options' : '';
-  const label = options.length === 1 ? options[0].label : options.length + ' options';
-  const price = prices.length ? (prices.length > 1 ? 'From ' : '') + money(Math.min(...prices)) : '';
-  return el('summary', { class: 'inventory-summary' },
-    el('strong', {}, titleCase(p.name)),
-    el('span', {}, [stateLabel || label, price].filter(Boolean).join(' · ')));
+function exportCatalog() {
+  download('sunny-products.csv',csv([
+    ['Product Name','Category','Type','Size','Price','Offer Price','Minimum Weight','Description','Image URL'],
+    ...list(state.products).filter(p=>!p.deleted).flatMap(p=>list(p.variants).map(v=>[p.name,state.categories?.[p.category]?.name,v.type,v.label,v.price/100,v.offer==null?'':v.offer/100,v.min,p.description,p.images?.[0]]))
+  ]),'text/csv');
 }
-
+function updateBulkBar() {
+  const bar=document.querySelector('#owner-bulk-bar');
+  if(!bar)return;
+  const rows=ownerProductRows().filter(p=>!p.deleted);
+  const chosen=rows.filter(p=>selectedProducts.has(p.id));
+  bar.replaceChildren(el('label',{},el('input',{type:'checkbox',checked:rows.length>0&&chosen.length===rows.length,disabled:!rows.length,onchange:e=>{rows.forEach(p=>e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id));updateOwnerResults();}}),'Select All'),el('span',{},chosen.length+' Selected'),chosen.length?button('Bulk Prices',()=>openBulkPrices(chosen)):null,chosen.length?button('Clear',()=>{selectedProducts.clear();updateOwnerResults();}):null);
+}
+function openBulkPrices(products) {
+  const variants=products.flatMap(p=>list(p.variants).map(v=>({p,v})));
+  if(variants.length>100){notice('Select up to 100 product sizes.');return;}
+  const dialog=el('dialog',{class:'panel catalog-dialog','aria-label':'Bulk price editing'});
+  const fields=variants.map(({p,v})=>({p,v,control:number('price',v.price/100,{min:0.01,step:0.01})}));
+  dialog.append(el('h2',{},'Bulk Price Editing'),form('Save Prices',async()=>{
+    const changes=fields.filter(x=>paise(x.control.value)!==x.v.price).map(x=>({product:x.p.id,variant:x.v.id,price:paise(x.control.value)}));
+    if(!changes.length){dialog.close();return;}
+    if(!confirm('Update '+changes.length+' prices? Offers above the new price will be removed.'))return;
+    await api('bulk',{changes});selectedProducts.clear();dialog.close();await refresh();notice('Prices updated.');
+  },...fields.map(x=>field(titleCase(x.p.name)+' · '+x.v.label,x.control))),button('Cancel',()=>dialog.close()));
+  dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+}
 function ownerProductCards() {
-  return ownerProductRows().map(p =>
-      el(
-        'article',
-        { class: 'panel' },
-        el(
-          'details',
-          {},
-          productSummary(p),
-          productEditor(p),
-          button(
-            p.deleted ? 'Recover product' : 'Soft-delete product',
-            run(async () => save('productState', { id: p.id, mode: p.deleted ? 'recover' : 'delete' })),
-          ),
-        ),
-      ),
-
-  );
+  const rows=ownerProductRows();
+  if(!rows.length)return [el('p',{class:'muted'},'No matching products.')];
+  return rows.map(p=>{
+    const options=list(p.variants).filter(v=>v.enabled!==false),price=ownerProductPrice(p);
+    const label=p.deleted?'Deleted':p.enabled===false?'Hidden':!options.length?'No Active Options':options.length===1?options[0].label:options.length+' Options';
+    const editor=el('details',{class:'catalog-editor'},el('summary',{},'Edit Product'));
+    editor.addEventListener('toggle',()=>{if(editor.open&&editor.children.length===1)editor.append(productEditor(p));});
+    const menu=el('details',{class:'catalog-menu'},el('summary',{'aria-label':'Actions for '+p.name},'⋮'),
+      button('Edit Product',()=>{editor.open=true;menu.open=false;}),
+      button(p.deleted?'Recover Product':'Delete Product',run(async()=>{if(confirm((p.deleted?'Recover ':'Delete ')+p.name+'?'))await save('productState',{id:p.id,mode:p.deleted?'recover':'delete'});})));
+    return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},
+      el('input',{type:'checkbox','aria-label':'Select '+p.name,disabled:!!p.deleted,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
+      p.images?.[0]?el('img',{class:'catalog-thumb',src:p.images[0],alt:'',loading:'lazy'}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
+      el('div',{class:'catalog-info'},el('strong',{},titleCase(p.name)),el('small',{},[label,Number.isFinite(price)?(options.length>1?'From ':'')+money(price):''].filter(Boolean).join(' · '))),
+      button('Edit',()=>{editor.open=!editor.open;}),menu),editor);
+  });
 }
 function products() {
-  const categoryFilter = select('ownerCategory', [['','All Categories'], ...list(state.categories).map(c=>[c.id,c.name])], ownerCategory);
-  const sorter = select('ownerSort', [['default','Default'],['az','Name A–Z'],['za','Name Z–A'],['low','Price Low to High'],['high','Price High to Low']], ownerSort);
-  categoryFilter.addEventListener('change',()=>{ ownerCategory=categoryFilter.value; updateOwnerResults(); });
-  sorter.addEventListener('change',()=>{ ownerSort=sorter.value; updateOwnerResults(); });
-  return [...productActions(), el('h2',{},'List of Products'), el('div',{class:'owner-product-filters'}, field('Category',categoryFilter),field('Sort By',sorter)), el('div',{id:'owner-product-results',class:'stack'},ownerProductCards())];
+  const categoryFilter=select('ownerCategory',[['','All Categories'],...list(state.categories).map(c=>[c.id,c.name])],ownerCategory);
+  const sorter=select('ownerSort',[['default','Default'],['az','Name A–Z'],['za','Name Z–A'],['low','Price Low to High'],['high','Price High to Low']],ownerSort);
+  categoryFilter.addEventListener('change',()=>{ownerCategory=categoryFilter.value;selectedProducts.clear();updateOwnerResults();});
+  sorter.addEventListener('change',()=>{ownerSort=sorter.value;updateOwnerResults();});
+  queueMicrotask(updateBulkBar);
+  return [...productActions(),el('div',{class:'owner-product-filters'},field('Category',categoryFilter),field('Sort By',sorter)),el('div',{id:'owner-bulk-bar',class:'catalog-bulk'}),el('div',{id:'owner-product-results',class:'stack'},ownerProductCards())];
 }
 function categories() {
   const categories = list(state.categories).sort((a, b) => a.position - b.position);
