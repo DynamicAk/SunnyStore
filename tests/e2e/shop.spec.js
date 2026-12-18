@@ -449,3 +449,49 @@ test('existing owner alerts use dismissible floating toasts without shifting the
   await expect(toast).toHaveCount(0,{timeout:5000});
 });
 
+
+test('owner CSV summary stays open, shows row reasons, downloads errors and supports repeat updates', async ({ context }) => {
+  const page = await signIn(context, true);
+  const nav = page.getByRole('navigation', { name: 'Owner mobile navigation' });
+  await nav.getByRole('button', { name: 'Products', exact: true }).click();
+  await expect(page.locator('#owner-product-results')).toBeVisible();
+  const importFile = async content => {
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByLabel('Product CSV file').setInputFiles({
+      name:'example.csv',mimeType:'text/csv',buffer:Buffer.from(content),
+    });
+    const summary = page.getByRole('dialog', {name:'Import Completed'});
+    await expect(summary).toBeVisible();
+    return summary;
+  };
+  const heading = 'Product Name,Category,Type,Size,Price\n';
+  const first = await importFile(heading+'CSV Test Flour,Pantry,packaged,1 kg,50\nMilk,Dairy,packaged,500 ml,29\nBad Product,Pantry,packaged,1 kg,0\nMissing Column,Pantry,packaged,1 kg');
+  await expect(first.locator('[data-result="added"] dd')).toHaveText('1');
+  await expect(first.locator('[data-result="updated"] dd')).toHaveText('1');
+  await expect(first.locator('[data-result="rejected"] dd')).toHaveText('2');
+  await expect(first.getByRole('row').filter({hasText:'Bad Product'})).toContainText('Price must be greater than zero');
+  await expect(first.getByRole('row').filter({hasText:'Missing Column'})).toContainText('Expected 5 columns, found 4');
+  const downloadPromise = page.waitForEvent('download');
+  await first.getByRole('button', { name:'Download Error CSV' }).click();
+  const file = await downloadPromise;
+  expect(file.suggestedFilename()).toBe('example-errors.csv');
+  const stream = await file.createReadStream();
+  let report = '';
+  for await (const chunk of stream) report += chunk.toString();
+  expect(report).toContain('"Bad Product"');
+  expect(report).toContain('"Error Reason"');
+  expect(report).toContain('Price must be greater than zero');
+  expect(report).toContain('Missing Column');
+  await page.waitForTimeout(4500);
+  await expect(first).toBeVisible();
+  await first.getByRole('button', {name:'Close',exact:true}).click();
+  await expect(first).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Upload CSV',exact:true})).toBeEnabled();
+  const second = await importFile(heading+'CSV Test Flour,Pantry,packaged,1 kg,50\nMilk,Dairy,packaged,500 ml,30');
+  await expect(second.locator('[data-result="unchanged"] dd')).toHaveText('1');
+  await expect(second.locator('[data-result="updated"] dd')).toHaveText('1');
+  await expect(second.locator('[data-result="rejected"] dd')).toHaveText('0');
+  await expect(second.getByRole('button',{name:'Download Error CSV'})).toHaveCount(0);
+  await second.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(page.locator('#owner-product-results article').filter({hasText:'CSV Test Flour'})).toHaveCount(1);
+});

@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-18 | Updated for Image Library retirement, preserved manual uploads and floating notifications.
+Last reviewed: 2026-12-18 | Updated for CSV upserts and persistent import results.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -29,12 +29,19 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | Order summaries with customer/order details, status colors and formatted WhatsApp message | public/js/staff.js, public/css/store.css, public/js/core.js |
 | Product creation/editing, images, variants, loose/packaged types, offer prices, disabling/deletion | public/js/staff.js, server/store.js |
 | Product list, category filtering, search, voice input, bulk price editing | public/js/staff.js, public/js/search.js, server/store.js |
-| CSV product upload/download, validation, duplicate/invalid row handling (up to 500 rows per import) | public/js/staff.js, server/store.js |
+| CSV product upload/download (up to 500 rows), repeat-safe updates, stable product/variant IDs, new size variants, persistent results with row-level rejection reasons and downloadable error CSV | public/js/staff.js, public/js/product-csv.js, public/css/store.css, server/store.js |
 | Category management, default grocery categories and Other fallback | public/js/staff.js, server/store.js |
 | Customer list, search and analytics | public/js/staff.js, server/store.js |
 | Store settings, branding, contact, hours and checkout settings | public/js/staff.js, server/store.js |
 | Manual product/order exports and JSON backup/recovery | public/js/staff.js, netlify/functions/api.mjs, server/store.js |
 | Compact navigation, shared theme, responsive product and order layouts | public/js/staff.js, public/css/store.css |
+
+### CSV import behavior
+
+- The existing required columns are Product Name, Category, Type, Size and Price; optional Offer Price, Minimum Weight, Description, Image URL, Product ID and Variant ID are supported. The Products tab export includes stable IDs for precise re-imports. Older CSVs without IDs match normalized name + category and variant type + size.
+- Matching rows update changed values without replacing IDs, deleting other variants, or changing disabled/deleted flags. New sizes are added to the existing product; identical rows are skipped. Rename, category moves and size edits should use exported IDs. Ambiguous matches, stale IDs, conflicting duplicate rows and invalid values are rejected. Deleted products must be recovered manually.
+- Blank optional fields preserve existing valid values (an offer above a newly reduced price is cleared). A supplied valid Cloudinary URL replaces the primary image on an existing product; other images are preserved where possible. New products can retain up to three provided images. No automatic Cloudinary deletion occurs.
+- After a successful import, a single manually dismissible modal reports added, updated, unchanged and rejected **rows**, plus new product and additional variant counts. It shows the original CSV line number, product and reason for each rejection. Error CSV downloads include the original columns, line number, reason and original malformed text where applicable; cells are protected against spreadsheet formula injection. Existing ordinary four-second notification toasts are unchanged. No import history or image library is added.
 
 ## Images and data
 

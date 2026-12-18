@@ -20,6 +20,7 @@ import {
   readLocal,
 } from './core.js';
 import { createMatcher, voiceSearchLanguage } from './search.js';
+import { parseProductCSV, csv, errorCSV } from './product-csv.js';
 const root = document.querySelector('#app'),
   ownerPage = true;
 let unsubscribe;
@@ -477,49 +478,74 @@ function productEditor(product = {}) {
     button('Add another size', () => addVariant()),
   );
 }
-function parseProductCSV(text) {
-  const records = []; let row = [], cell = '', quoted = false, closed = false, invalid = false;
-  text = text.replace(/^\uFEFF/, '');
-  const finishCell = () => { row.push(cell.trim()); cell = ''; closed = false; };
-  const finishRow = () => { finishCell(); if (row.some(Boolean) || invalid) records.push(invalid ? null : row); row = []; invalid = false; };
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (c === '"') { quoted = false; closed = true; }
-      else cell += c;
-    } else if (c === ',') finishCell();
-    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; finishRow(); }
-    else if (c === '"' && !cell && !closed) quoted = true;
-    else if (closed || c === '"') { if (c.trim()) invalid = true; }
-    else cell += c;
-  }
-  if (quoted) invalid = true;
-  if (cell || row.length || invalid || closed) finishRow();
-  const aliases = { 'product name':'name', product:'name', name:'name', category:'category', type:'type', 'product type':'type', size:'size', 'pack size':'size', 'pack size / selling unit':'size', variant:'size', price:'price', 'price inr':'price', 'offer price':'offer', 'offer inr':'offer', 'minimum weight':'min', 'minimum weight (g)':'min', description:'description', 'image url':'image' };
-  const header = records.shift()?.map(v => aliases[v.toLowerCase()] || '');
-  if (!header || ['name','category','type','size','price'].some(k => !header.includes(k)) || new Set(header.filter(Boolean)).size !== header.filter(Boolean).length) throw Error('CSV requires Product Name, Category, Type, Size and Price columns.');
-  if (!records.length || records.length > 500) throw Error('Choose a CSV with 1 to 500 product rows.');
-  return records.map(r => r && r.length === header.length ? Object.fromEntries(header.map((k,i) => [k,r[i]]).filter(([k]) => k)) : null);
+let importingProducts = false;
+function showImportSummary(filename, parsed, result, errors) {
+  const dialog = el('dialog', { class:'panel import-summary', 'aria-labelledby':'import-summary-title' });
+  const close = () => dialog.close();
+  const counts = [
+    ['Added rows', result.added, 'added'],
+    ['Updated rows', result.updated, 'updated'],
+    ['Unchanged rows', result.unchanged, 'unchanged'],
+    ['Rejected rows', errors.length, 'rejected'],
+  ];
+  dialog.append(
+    el('div', { class:'import-summary-heading' },
+      el('div', {}, el('h2', { id:'import-summary-title' }, 'Import Completed'),
+        el('p', { class:'muted' }, filename + ' · ' + parsed.records.length + ' rows processed')),
+      el('button', { type:'button', class:'secondary import-summary-x', 'aria-label':'Close import summary', onclick:close }, '×')),
+    el('dl', { class:'import-summary-counts' }, counts.map(([label,count,kind]) =>
+      el('div', { class:'import-summary-stat', 'data-result':kind },
+        el('dt', {}, label), el('dd', {}, String(count))))),
+    el('p', { class:'muted' }, result.newProducts + ' new products · ' + result.newVariants + ' additional size variants'),
+    errors.length ? el('section', { class:'import-summary-errors' },
+      el('h3', {}, 'Rejected Rows and Reasons'),
+      el('div', { class:'import-summary-table', tabindex:'0', role:'region', 'aria-label':'Rejected rows' },
+        el('table', {},
+          el('thead', {}, el('tr', {}, ['CSV Row','Product','Reason'].map(label => el('th', { scope:'col' }, label)))),
+          el('tbody', {}, errors.map(({record,reason}) => el('tr', {},
+            el('td', {}, String(record.line)), el('td', {}, record.data.name || '—'), el('td', {}, reason)))))),
+      button('Download Error CSV', () => download(filename.replace(/\.csv$/i,'') + '-errors.csv',
+        errorCSV(parsed.header, errors),'text/csv;charset=utf-8'))) : null,
+    button('Close', close, 'primary'));
+  // The summary is independent of dashboard re-rendering and has no dismissal timer.
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    document.querySelector('button[aria-label="Upload CSV"]')?.focus({preventScroll:true});
+  }, { once:true });
+  document.body.append(dialog);
+  dialog.showModal();
 }
 function productActions() {
   const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
   const editor = el('section', { class:'panel stack', hidden:!addingProduct }, el('h2', {}, 'Add new item'),
     list(state.categories).length ? productEditor() : el('p', {}, 'Create a category first.'));
-  const importButton = el('button', { type:'button', class:'secondary product-action', title:'Upload CSV', 'aria-label':'Upload CSV', onclick:() => picker.click() }, ownerIcon('upload'), 'Upload');
+  const importButton = el('button', { type:'button', class:'secondary product-action', title:'Upload CSV', 'aria-label':'Upload CSV', disabled:importingProducts, onclick:() => picker.click() }, ownerIcon('upload'), 'Upload');
   picker.addEventListener('change', run(async () => {
     const file = picker.files[0]; picker.value = '';
-    if (!file) return;
-    if (!/\.csv$/i.test(file.name) || file.size > 95000) throw Error('Choose a CSV file smaller than 95 KB.');
-    const rows = parseProductCSV(await file.text());
-    if (!window.confirm('Import ' + rows.length + ' CSV rows? Invalid and duplicate rows will be discarded.')) return;
-    importButton.disabled = true;
+    if (!file || importingProducts) return;
+    importingProducts = true; importButton.disabled = true;
     try {
-      const result = await api('importProducts', { rows });
-      await refresh();
-      window.scrollTo(0,0);
-      notice(result.discarded + ' rows discarded',result.discarded?'warning':'success');
-    } finally { importButton.disabled = false; }
+      if (!/\.csv$/i.test(file.name) || file.size > 95000) throw Error('Choose a CSV file smaller than 95 KB.');
+      const parsed = parseProductCSV(await file.text());
+      if (!window.confirm('Import ' + parsed.records.length + ' CSV rows? Matching items will be updated; invalid rows will be rejected.')) return;
+      const errors = parsed.records.filter(record => record.reason).map(record => ({record,reason:record.reason}));
+      const valid = parsed.records.filter(record => !record.reason);
+      const result = valid.length ? await api('importProducts', { rows:valid.map(record => record.data) }) :
+        {added:0,updated:0,unchanged:0,newProducts:0,newVariants:0,errors:[]};
+      for (const error of result.errors || []) {
+        const record = valid[error.index];
+        if (record) errors.push({ record, reason:error.reason });
+      }
+      errors.sort((a,b) => a.record.line - b.record.line);
+      showImportSummary(file.name, parsed, result, errors);
+      // An unsuccessful refresh must not hide the outcome of a successful import.
+      try { if (valid.length) await refresh(); window.scrollTo(0,0); }
+      catch { notice('Import saved. Refresh the product list to see changes.','warning'); }
+    } finally {
+      importingProducts = false;
+      importButton.disabled = false;
+      document.querySelector('button[aria-label="Upload CSV"]')?.removeAttribute('disabled');
+    }
   }));
   return [el('div', { class:'product-actions' },
     el('button', { type:'button', class:'secondary product-action', 'aria-expanded':String(addingProduct), onclick:e => { addingProduct = editor.hidden; editor.hidden = !addingProduct; e.currentTarget.setAttribute('aria-expanded',String(addingProduct)); } }, ownerIcon('plus'), 'Add'),
@@ -528,8 +554,8 @@ function productActions() {
 }
 function exportCatalog() {
   download('sunny-products.csv',csv([
-    ['Product Name','Category','Type','Size','Price','Offer Price','Minimum Weight','Description','Image URL'],
-    ...list(state.products).filter(p=>!p.deleted).flatMap(p=>list(p.variants).map(v=>[p.name,state.categories?.[p.category]?.name,v.type,v.label,v.price/100,v.offer==null?'':v.offer/100,v.min,p.description,p.images?.[0]]))
+    ['Product Name','Category','Type','Size','Price','Offer Price','Minimum Weight','Description','Image URL','Product ID','Variant ID'],
+    ...list(state.products).filter(p=>!p.deleted).flatMap(p=>list(p.variants).map(v=>[p.name,state.categories?.[p.category]?.name,v.type,v.label,v.price/100,v.offer==null?'':v.offer/100,v.min,p.description,p.images?.[0],p.id,v.id]))
   ]),'text/csv');
 }
 function updateBulkBar() {
@@ -794,18 +820,6 @@ function settings() {
       ),
     ),
   ];
-}
-function csv(rows) {
-  return rows
-    .map((row) =>
-      row
-        .map((value) => {
-          const cell = String(value ?? '');
-          return '"' + (/^[\s]*[=+\-@]|^[\t\r\n]/.test(cell) ? "'" : '') + cell.replaceAll('"', '""') + '"';
-        })
-        .join(','),
-    )
-    .join('\r\n');
 }
 function owner() {
   const backup = input('backup', '', { type: 'file', accept: '.json,application/json', required: true });

@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-18 | Updated for Image Library retirement, preserved manual uploads and floating notifications.
+Last reviewed: 2026-12-18 | Updated for CSV upserts and persistent import results.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -85,3 +85,12 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [ ] Verify deployed owner login triggers migration and Cloudinary confirms deletion of unused registered images; no production assets deleted during local testing.
 - [ ] Remove temporary legacy migration/read compatibility once production migration and pending cleanup are verified.
 - [ ] Verify GitHub CI and Netlify deployment.
+
+## Repeat-safe CSV import and persistent summary — 2026-12-18
+
+- [x] Match product/variant IDs when provided; otherwise use normalized name/category and type/size. Insert new records, update changed values, add new variants, skip identical rows, reject invalid or conflicting rows with a reason.
+- [x] Preserve existing IDs, unrelated data and blank optional metadata; keep existing images when the image URL is blank. Require exported IDs for category moves, renames or ambiguous matches.
+- [x] Add a single persistent, manually dismissible owner import summary with row counts, rejected CSV line numbers/products/reasons and a downloadable error CSV retaining source values; protect spreadsheet formula cells. Keep ordinary toast behavior.
+- [x] Include stable product and variant IDs in the Products CSV export; keep prior CSV input aliases compatible.
+- [x] Local verification: all 46 unit tests (including 10 CSV regression tests) passed; production build passed. All 23 mobile browser regression tests passed, including upload, >4-second persistent summary, repeat update and error CSV download (temporary Chromium executable used without changing project dependencies).
+- [ ] Verify GitHub CI, Firebase emulator security tests and deployed behavior separately. No live store data or Cloudinary assets modified during testing.

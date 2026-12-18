@@ -413,39 +413,120 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
     const validText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
     const cents = value => /^\d+(?:\.\d{1,2})?$/.test(String(value ?? '').trim()) ? Math.round(Number(value) * 100) : NaN;
-    const groups = new Map();
-    let discarded = 0, imported = 0;
+    // Equivalent pack labels such as "500g" and "500 g" identify the same size.
+    const sizeKey = value => normalize(value).replace(/(\d)\s+(?=[a-z])/g, '$1');
+    const sameSize = (variant, type, label) => variant.type === type &&
+      (type === 'loose' || sizeKey(variant.label) === sizeKey(label));
+    const created = new Set(), touched = new Set(), seen = new Set(), metadata = new Map();
+    const errors = [];
+    let added = 0, updated = 0, unchanged = 0, newProducts = 0, newVariants = 0;
     for (const [index, row] of input.rows.entries()) {
-      const r = row || {}, name = String(r.name ?? '').trim(), label = String(r.size ?? '').trim();
+      const reject = reason => errors.push({ index, reason });
+      if (!row || typeof row !== 'object' || Array.isArray(row)) { reject('Malformed CSV row'); continue; }
+      const r = row, name = String(r.name ?? '').trim(), label = String(r.size ?? '').trim();
       const categories = items(db.categories).filter(c => normalize(c.name) === normalize(r.category));
       const category = categories.length === 1 ? categories[0] : null;
-      const type = normalize(r.type), price = cents(r.price), offer = String(r.offer ?? '').trim() ? cents(r.offer) : null;
-      const min = type === 'loose' && String(r.min ?? '').trim() ? Number(r.min) : 1;
+      const type = normalize(r.type), price = cents(r.price);
+      const offerText = String(r.offer ?? '').trim(), explicitOffer = offerText ? cents(offerText) : null;
+      const minText = String(r.min ?? '').trim(), explicitMin = Number(minText);
       const description = String(r.description ?? '').trim(), image = String(r.image ?? '').trim();
-      const groupKey = JSON.stringify([category?.id, normalize(name)]);
-      const existing = items(db.products).some(p => p.category === category?.id && normalize(p.name) === normalize(name));
-      const group = groups.get(groupKey);
-      if (!validText(r.name, 100) || !validText(r.size, 70) || !category || existing ||
-          !['loose', 'packaged'].includes(type) || !integer(price, 1) ||
-          (offer !== null && !integer(offer, 1, price)) || !integer(min, 1, 1000000) ||
-          description.length > 1500 || (image && (!safeImage(image, cloud) || !imageAvailable(db,image))) ||
-          (type === 'loose' && !['1 kg', '1kg', 'kg', 'loose'].includes(normalize(label))) ||
-          (group && (group.variants.length >= 20 || group.variants.some(v => normalize(v.label) === normalize(label) && v.type === type) ||
-            (description && group.description && description !== group.description) ||
-            (image && !group.images.includes(image) && group.images.length >= 3)))) {
-        discarded++; continue;
+      const productId = String(r.productId ?? '').trim(), variantId = String(r.variantId ?? '').trim();
+      if (!validText(r.name, 100)) { reject('Missing or invalid product name (maximum 100 characters)'); continue; }
+      if (!category) { reject('Category does not exist or is ambiguous'); continue; }
+      if (!['loose', 'packaged'].includes(type)) { reject('Type must be loose or packaged'); continue; }
+      if (!validText(r.size, 70)) { reject('Missing or invalid size (maximum 70 characters)'); continue; }
+      if (!integer(price, 1)) { reject('Price must be greater than zero, with at most two decimal places'); continue; }
+      if (offerText && !integer(explicitOffer, 1, price)) { reject('Offer price must be greater than zero and no higher than price'); continue; }
+      if (type === 'loose' && minText && !integer(explicitMin, 1, 1000000)) { reject('Invalid minimum loose weight'); continue; }
+      if (description.length > 1500) { reject('Description exceeds 1500 characters'); continue; }
+      if (image && (!safeImage(image, cloud) || !imageAvailable(db,image))) { reject('Invalid or unavailable Cloudinary image URL'); continue; }
+
+      const named = items(db.products).filter(p => normalize(p.name) === normalize(name));
+      const matches = named.filter(p => p.category === category.id);
+      let previous;
+      if (productId) {
+        if (!key(productId) || !Object.hasOwn(db.products, productId)) { reject('Unknown product ID; use an exported ID or leave it blank for a new product'); continue; }
+        previous = db.products[productId];
+        if (matches.some(p => p.id !== productId)) { reject('Product name and category already belong to another product'); continue; }
+      } else {
+        if (matches.length > 1) { reject('Multiple matching products; use an exported product ID'); continue; }
+        previous = matches[0];
+        if (!previous && named.length) { reject('Product name exists in a different category; use its exported product ID to move it'); continue; }
       }
-      const product = group || { id: id + '-p' + index, name, category: category.id, description: '', images: [], enabled: true, variants: [] };
-      if (description) product.description = description;
-      if (image && !product.images.includes(image)) product.images.push(image);
-      product.variants.push({ id: id + '-v' + index, label: type === 'loose' ? '1 kg' : label, type, price, offer, min, enabled: true });
-      groups.set(groupKey, product);
-      imported++;
+      if (previous?.deleted) { reject('Product is deleted; recover it before importing updates'); continue; }
+      const productKey = previous?.id || id + '-p' + index;
+      const priorVariants = previous?.variants || {};
+      const sizes = items(priorVariants).filter(v => sameSize(v, type, label));
+      let priorVariant;
+      if (variantId) {
+        if (!previous || !key(variantId) || !Object.hasOwn(priorVariants, variantId)) { reject('Unknown variant ID for this product'); continue; }
+        priorVariant = priorVariants[variantId];
+        if (priorVariant.type !== type) { reject('Cannot change a variant type by CSV; edit it in the owner dashboard'); continue; }
+        if (sizes.some(v => v.id !== variantId)) { reject('Size already belongs to another variant'); continue; }
+      } else {
+        if (sizes.length > 1) { reject('Multiple matching sizes; use an exported variant ID'); continue; }
+        priorVariant = sizes[0];
+      }
+      if (type === 'loose' && !['1 kg','1kg','kg','loose'].includes(normalize(label)) &&
+          (!priorVariant || normalize(priorVariant.label) !== normalize(label))) {
+        reject('Loose products must use the 1 kg selling unit'); continue;
+      }
+      if (!priorVariant && items(priorVariants).length >= 20) { reject('Product already has 20 variants'); continue; }
+
+      // Preserve product and variant IDs, flags, keywords, and unrelated legacy fields.
+      // A blank optional field is not a request to erase data.
+      const variantKey = priorVariant?.id || id + '-v' + index;
+      const nextVariant = {
+        ...(priorVariant || { id: variantKey, enabled: true, shared: false, grams: 1 }),
+        label: priorVariant && (!variantId || type === 'loose') ? priorVariant.label : type === 'loose' ? '1 kg' : label,
+        type, price,
+        offer: offerText ? explicitOffer : (priorVariant?.offer != null && priorVariant.offer <= price ? priorVariant.offer : null),
+        min: type === 'loose' ? (minText ? explicitMin : priorVariant?.min || 1) : 1,
+      };
+      const nextProduct = {
+        ...(previous || { id: productKey, enabled: true, deleted: false, description: '', keywords: '', images: [], variants: {} }),
+        name: previous && !productId ? previous.name : name, category: category.id,
+      };
+      const priorMeta = metadata.get(productKey);
+      if (priorMeta && (priorMeta.name !== normalize(nextProduct.name) || priorMeta.category !== category.id ||
+          (description && priorMeta.description && description !== priorMeta.description))) {
+        reject('Conflicting product details in this CSV'); continue;
+      }
+      if (description) nextProduct.description = description;
+      if (image) {
+        const images = Array.isArray(nextProduct.images) ? nextProduct.images : [];
+        if (!previous || created.has(productKey)) {
+          if (!images.includes(image) && images.length >= 3) { reject('A product can have at most three images'); continue; }
+          nextProduct.images = [...new Set([...images, image])];
+        } else {
+          if (priorMeta?.image && priorMeta.image !== image) { reject('Conflicting image URLs for an existing product'); continue; }
+          if (images[0] !== image) nextProduct.images = [image, ...images.slice(1).filter(u => u !== image)].slice(0, 3);
+        }
+      }
+      // Compare effective values, including null/missing offers (Firebase omits nulls).
+      const variantChanged = !priorVariant || nextVariant.label !== priorVariant.label || nextVariant.price !== priorVariant.price ||
+        (nextVariant.offer ?? null) !== (priorVariant.offer ?? null) || nextVariant.min !== (priorVariant.min ?? 1);
+      const productChanged = !previous || nextProduct.name !== previous.name || nextProduct.category !== previous.category ||
+        (nextProduct.description ?? '') !== (previous.description ?? '') ||
+        JSON.stringify(nextProduct.images || []) !== JSON.stringify(previous.images || []);
+      const rowKey = productKey + '/' + variantKey;
+      if (seen.has(rowKey) && (variantChanged || productChanged)) { reject('Conflicting duplicate variant row in this CSV'); continue; }
+      if (!variantChanged && !productChanged) {
+        unchanged++;
+      } else {
+        if (variantChanged) nextProduct.variants = { ...priorVariants, [variantKey]: nextVariant };
+        db.products[productKey] = nextProduct;
+        touched.add(productKey);
+        if (!previous) { created.add(productKey); newProducts++; added++; }
+        else if (!priorVariant) { newVariants++; added++; }
+        else updated++;
+      }
+      seen.add(rowKey);
+      metadata.set(productKey, { name: normalize(nextProduct.name), category: category.id,
+        description: description || priorMeta?.description, image: image || priorMeta?.image });
     }
-    for (const product of groups.values()) {
-      mutate(db, identity, 'product', product, { id, now, cloud });
-    }
-    result = { imported, discarded, products: groups.size };
+    result = { added, updated, unchanged, rejected: errors.length, errors, newProducts, newVariants,
+      imported: added + updated, discarded: errors.length, products: touched.size };
   } else if (action === 'productState') {
     record = input.id;
     requireThat(

@@ -1452,3 +1452,31 @@ html[data-customer-theme="dark"] .owner-interface .owner-filter-popup { backgrou
 @media print{#notice{display:none!important}}
 
 html[data-customer-theme="dark"] .notice-toast{background:#1B1F2B;color:#F4F4FF;border-color:#35435a;border-inline-start-color:var(--notice-color,#8b7de1)}
+
+/* CSV import results stay visible until the owner explicitly closes the modal. */
+.owner-interface .import-summary { box-sizing:border-box; width:min(92vw,560px); max-height:85vh; max-height:85dvh; margin:auto; padding:16px; overflow:auto; color:var(--text); }
+.owner-interface .import-summary::backdrop { background:#0009; }
+.import-summary[open] { display:grid; gap:12px; }
+.import-summary-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.import-summary-heading > div { min-width:0; overflow-wrap:anywhere; }
+.import-summary :is(h2,h3,p,dl,dd) { margin:0; }
+.import-summary h2 { font-size:1.15rem; }
+.import-summary h3 { font-size:.95rem; }
+.import-summary-x { flex:none; min-width:44px; min-height:44px; padding:4px; font-size:1.4rem; }
+.import-summary-counts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.import-summary-stat { border:1px solid #a7adc166; border-radius:10px; padding:10px; font-size:.8rem; }
+.import-summary-stat dd { font-size:1.4rem; font-weight:750; font-variant-numeric:tabular-nums; }
+.import-summary-stat[data-result="added"] dd { color:#15803d; }
+.import-summary-stat[data-result="updated"] dd { color:var(--sunny-ink); }
+.import-summary-stat[data-result="rejected"] dd { color:#b42318; }
+.import-summary-errors { display:grid; gap:8px; min-width:0; }
+.import-summary-table { overflow:auto; max-height:32vh; border:1px solid #a7adc166; border-radius:8px; }
+.import-summary-table table { width:100%; font-size:.8rem; border-collapse:collapse; table-layout:fixed; }
+.import-summary-table :is(th,td) { padding:8px; text-align:left; vertical-align:top; border-bottom:1px solid #a7adc144; overflow-wrap:anywhere; }
+.import-summary-table th:first-child { width:54px; }
+.import-summary-table th:nth-child(2) { width:30%; }
+.import-summary-table th { position:sticky; top:0; background:var(--surface,#fff); }
+.import-summary > button, .import-summary-errors > button { min-height:44px; width:100%; }
+html[data-customer-theme="dark"] .import-summary-stat[data-result="added"] dd { color:#86efac; }
+html[data-customer-theme="dark"] .import-summary-stat[data-result="rejected"] dd { color:#fca5a5; }
+html[data-customer-theme="dark"] .import-summary-table th { background:#1b2535; }
