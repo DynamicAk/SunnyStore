@@ -1,5 +1,6 @@
 export const money = (value) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value / 100);
+export const titleCase = value => String(value ?? '').replace(/\p{L}[\p{L}\p{M}]*/gu, word => word[0].toLocaleUpperCase('en-IN') + word.slice(1));
 export const list = (value) => Object.values(value || {});
 export function el(tag, attrs = {}, ...children) {
   const element = document.createElement(tag);
@@ -71,7 +72,7 @@ export const readLocal = (key, fallback) => {
     return fallback;
   }
 };
-export function linkWhatsApp(number, text) {
+export function linkWhatsApp(number, text, options = {}) {
   const digits = String(number || '').replace(/\D/g, '');
   return digits
     ? el(
@@ -85,8 +86,9 @@ export function linkWhatsApp(number, text) {
             encodeURIComponent(text),
           target: '_blank',
           rel: 'noopener',
+          ...(options.className ? { class: options.className } : {}),
         },
-        'WhatsApp',
+        options.label || 'WhatsApp',
       )
     : null;
 }

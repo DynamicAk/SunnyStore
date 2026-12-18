@@ -76,7 +76,6 @@ describe('order rules', () => {
     const lines = [{ product: 'rice', variant: 'loose', quantity: 6500 }];
     const { id } = f.place({ fulfilment: 'delivery', address: 'Test address', lines });
     f.apply(owner, 'revise', { id, lines, deliveryFee: 5000, reason: 'Distance' });
-    expect(() => f.apply(owner, 'accept', { id, radiusVerified: true })).toThrow('pending');
     const proposal = f.state().orders[id].proposal.id;
     expect(() => f.apply(customer, 'confirm', { id, proposal: 'old' })).toThrow('no longer current');
     f.apply(customer, 'confirm', { id, proposal });
@@ -92,10 +91,9 @@ describe('order rules', () => {
     f.apply(owner, 'accept', { id });
     expect(f.state().orders[id].status).toBe('accepted');
     expect(() => f.apply(owner, 'accept', { id })).toThrow('pending');
-    f.apply(customer, 'cancel', { id });
-    f.apply(owner, 'resolveCancellation', { id, approve: true, restoreStock: true });
+    expect(() => f.apply(customer, 'cancel', { id })).toThrow('pending');
+    f.apply(owner, 'status', { id, status: 'completed' });
     expect(f.state().inventory).toEqual(before);
-    expect(() => f.apply(owner, 'resolveCancellation', { id, approve: true })).toThrow('No cancellation');
   });
   it('does not require customer approval for an unchanged order', () => {
     const f = fixture(), { id } = f.place();
@@ -118,7 +116,8 @@ describe('order rules', () => {
     f.apply(customer, 'requestDeletion', {});
     expect(() => f.apply(owner, 'processDeletion', { uid: 'buyer' })).toThrow('active');
     f.apply(owner, 'accept', { id });
-    for (const status of ['preparing', 'ready', 'completed']) f.apply(owner, 'status', { id, status });
+    expect(() => f.apply(owner, 'status', { id, status: 'preparing' })).toThrow('transition');
+    f.apply(owner, 'status', { id, status: 'completed' });
     expect(() => f.apply(owner, 'status', { id, status: 'completed' })).toThrow('transition');
     expect(Object.values(f.state().dailyAnalytics)[0]).toMatchObject({ count: 1, value: 13000 });
     expect(() => f.apply(admin, 'processDeletion', { uid: 'buyer' })).toThrow('Access denied');

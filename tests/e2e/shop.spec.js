@@ -42,43 +42,36 @@ test('mobile guest pickup moves from catalogue to staff acceptance and receipt',
   await openOrders(page);
   await expect(page.getByText('Accepted', { exact: true })).toBeVisible();
 });
-test('delivery revisions require confirmation and owner tab hides activity logs', async ({
-  page,
-  context,
-}) => {
+test('delivery address and simplified order workflow sync to customer', async ({ page, context }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await page.getByRole('searchbox', { name: 'Search groceries' }).fill('चावल');
-  const rice = product(page, 'Basmati Rice');
-  await rice.getByLabel('Weight (g)').fill('6500');
-  await rice.getByRole('button', { name: 'Add to cart' }).click();
-  await checkout(page, 'Delivery Test');
+  await product(page, 'Basmati Rice').getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('button', { name: /Cart · 1/ }).click();
+  await page.getByLabel('Weight (g)').fill('6500');
+  await page.getByLabel('Weight (g)').blur();
+  await page.getByRole('button', { name: 'Checkout' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Delivery Test');
+  await page.getByLabel('Mobile number').fill('9999999999');
+  await page.getByRole('checkbox').check();
   await page.getByLabel('Fulfilment', { exact: true }).selectOption('delivery');
   await page.getByLabel('Delivery address').fill('Test address in Kirari');
   await place(page);
   const staff = await signIn(context);
-  const summary = staff.getByText(/Delivery Test · Pending/);
-  await summary.click();
-  await staff.getByText('Revise order', { exact: true }).click();
-  await staff.getByLabel('Delivery charge (₹)').fill('50');
-  await staff.getByLabel('Reason').first().fill('Delivery charge');
-  await staff.getByRole('button', { name: 'Send for customer confirmation' }).click();
-  await expect(staff.getByText(/Delivery Test · Revision/)).toBeVisible();
-  await openOrders(page);
-  const order = page
-    .getByRole('article')
-    .filter({ has: page.getByText('Delivery Test · Delivery', { exact: true }) });
-  await expect(order.getByText(/New total ₹570/)).toBeVisible();
-  await order.getByRole('button', { name: 'Confirm revision' }).click();
-  await expect(order.getByText('Pending', { exact: true })).toBeVisible();
-  await staff.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await expect(summary).toBeVisible();
-  const accept = staff.getByRole('button', { name: 'Accept order' }).last();
-  if (!(await accept.isVisible())) await summary.click();
-  const detail = staff.locator('details[open]').filter({ has: summary });
-  await detail.getByRole('checkbox', { name: /within 10 km/ }).check();
-  await detail.getByRole('button', { name: 'Accept order' }).click();
-  await expect(staff.getByText(/Delivery Test · Accepted/)).toBeVisible();
+  const card = staff.locator('article.staff-order').filter({ hasText: 'Delivery Test' });
+  await expect(card).toContainText('Test address in Kirari');
+  await card.locator('summary').click();
+  await expect(card.getByRole('button', { name: 'Reject order' })).toBeVisible();
+  await expect(card.getByText('Revise order', { exact: true })).toHaveCount(0);
+  staff.once('dialog', dialog => dialog.accept());
+  await card.getByRole('button', { name: 'Accept order' }).click();
+  await expect(card).toHaveAttribute('data-status', 'accepted');
+  if (!(await card.getByRole('button', { name: 'Mark Completed' }).isVisible())) await card.locator('summary').click();
+  await card.getByRole('button', { name: 'Mark Completed' }).click();
+  await expect(card).toHaveAttribute('data-status', 'completed');
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
+  await expect(page.locator('article.customer-order').filter({ hasText: 'Delivery Test' })).toHaveAttribute('data-status', 'completed');
   const owner = await signIn(context, true);
   await owner.getByRole('button', { name: 'More', exact: true }).click();
   await owner.getByRole('dialog', { name: 'Owner menu' }).getByRole('button', { name: 'Owner', exact: true }).click();
@@ -178,36 +171,23 @@ test('packaged quantity steppers update cart totals and respect minimum', async 
   await expect(page.locator('#cartTotal')).toHaveText('₹56.00');
 });
 
-test('bottom navigation profile menu opens, loads FAQ and closes', async ({ page }) => {
+test('compact profile drawer opens, closes and navigates to profile', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Profile', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
-  const menu = page.getByRole('dialog', { name: 'Your account' });
+  const menu = page.getByRole('dialog', { name: /Your account/i });
   await expect(menu).toBeVisible();
-  await menu.getByText('Help & FAQs', { exact: true }).click();
-  await expect(menu.getByText(/Orders can be placed whenever/)).toBeVisible();
+  await expect(menu.getByRole('button', { name: /Edit Details/i })).toBeVisible();
+  await expect(menu.getByText('Privacy', { exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'Request data deletion' })).toHaveCount(0);
+  await expect(menu.getByText('Help & FAQs', { exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'Shopping cart' })).toHaveCount(0);
   await menu.getByRole('button', { name: 'Close profile menu' }).click();
   await expect(menu).toBeHidden();
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
-  await menu.getByRole('button', { name: 'Shopping cart' }).click();
-  await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
-});
-
-test('data deletion lives only in the profile drawer, and orders stay accessible', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Continue as guest' }).click();
-  await page.getByRole('navigation', { name: 'Mobile customer navigation' }).getByRole('button', { name: 'Orders', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Request data deletion' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Profile', exact: true }).click();
-  const menu = page.getByRole('dialog', { name: 'Your account' });
-  await expect(menu.getByRole('button', { name: 'Request data deletion' })).toBeVisible();
-  page.once('dialog', d => d.dismiss());
-  await menu.getByRole('button', { name: 'Request data deletion' }).click();
-  await expect(menu).toBeVisible();
-  await menu.getByRole('button', { name: 'Close profile menu' }).click();
-  await expect(page.getByRole('heading', { name: 'My orders' })).toBeVisible();
+  await menu.getByRole('button', { name: /My Profile/i }).click();
+  await expect(page.getByRole('heading', { name: /Your profile/i })).toBeVisible();
 });
 
 test('customer can return to welcome without clearing cart', async ({ page }) => {
@@ -215,7 +195,7 @@ test('customer can return to welcome without clearing cart', async ({ page }) =>
   await page.getByRole('button', { name: 'Continue as guest' }).click();
   await product(page, 'Milk').getByRole('button', { name: 'Add to cart' }).click();
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
-  await page.getByRole('button', { name: 'Return to welcome' }).click();
+  await page.getByRole('button', { name: /Return to welcome/i }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to Sunny Store' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Store owner sign in' })).toBeVisible();
   await page.getByRole('button', { name: 'Continue as guest' }).click();
@@ -260,9 +240,11 @@ test('owner order controls appear without duplicate overview or inventory', asyn
   await expect(page.getByRole('heading', { name: 'Existing Categories', exact: true })).toBeVisible();
   await expect(page.getByLabel('Display position')).toHaveCount(0);
   await nav.getByRole('button', { name: 'Products', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Import CSV', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'List of Products', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Add New Item', exact: true }).click();
+  const productTools = page.locator('.product-actions');
+  await expect(page.locator('#owner-product-results')).toBeVisible();
+  await expect(productTools.getByRole('button', { name: 'Upload CSV', exact: true })).toBeVisible();
+  await expect(productTools.getByRole('button', { name: 'Download CSV', exact: true })).toBeVisible();
+  await productTools.getByRole('button', { name: 'Add', exact: true }).click();
   const editor = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Add new item', exact: true }) });
   await expect(editor.getByLabel('Choose image files')).toBeVisible();
   await expect(editor.getByLabel('Take photo (camera)')).toHaveAttribute('capture', 'environment');
@@ -375,4 +357,68 @@ test('customer and owner use equivalent multilingual and fuzzy product search', 
   await nav.getByRole('button',{name:'Categories',exact:true}).click();
   await expect(owner.locator('.simple-category-list li').filter({hasText:'Dairy'})).toBeVisible();
   await expect(owner.locator('.simple-category-list li').filter({hasText:'Pantry'})).toBeHidden();
+});
+
+ test('loose catalogue uses compact 250 gram increments', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  const rice = product(page, 'Basmati Rice');
+  const milk = product(page, 'Milk');
+  const add = rice.getByRole('button', { name: 'Add to cart' });
+  await expect(add).toBeVisible();
+  await expect(milk.getByRole('button', { name: 'Add to cart' })).toBeVisible();
+  const initial = await add.boundingBox();
+  const packaged = await milk.getByRole('button', { name: 'Add to cart' }).boundingBox();
+  expect(initial.width).toBe(packaged.width);
+  expect(initial.height).toBe(packaged.height);
+  await expect(rice.getByLabel('Weight (g)')).toHaveCount(0);
+  await add.click();
+  await expect(rice.getByLabel('Quantity in cart')).toHaveText('250g');
+  const stepper = await rice.locator('.catalog-cart-stepper').boundingBox();
+  expect(stepper.width).toBe(initial.width);
+  expect(stepper.height).toBe(initial.height);
+  await rice.getByRole('button', { name: 'Increase quantity' }).click();
+  await expect(rice.getByLabel('Quantity in cart')).toHaveText('500g');
+  await rice.getByRole('button', { name: 'Decrease quantity' }).click();
+  await expect(rice.getByLabel('Quantity in cart')).toHaveText('250g');
+  await rice.getByRole('button', { name: 'Decrease quantity' }).click();
+  await expect(add).toBeVisible();
+});
+
+ test('owner catalogue bulk toolbar and row action popup render correctly', async ({ context }) => {
+  const owner = await signIn(context,true);
+  await owner.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  const bar=owner.locator('#owner-bulk-bar');
+  await expect(bar).toContainText('0 Selected');
+  await expect(bar).not.toContainText(/null|undefined/i);
+  const row=owner.locator('#owner-product-results article').filter({has:owner.getByText('Milk',{exact:true})});
+  await expect(row).toBeVisible();
+  await row.getByRole('checkbox').check();
+  await expect(bar).toContainText('1 Selected');
+  await bar.getByRole('button',{name:'Clear',exact:true}).click();
+  await expect(bar).not.toContainText(/null|undefined/i);
+  await row.locator('.catalog-menu summary').click();
+  const popup=row.locator('.catalog-menu-popup');
+  await expect(popup).toBeVisible();
+  await expect(row).toHaveCSS('overflow','visible');
+  await popup.getByRole('button',{name:'Edit Product',exact:true}).click();
+  await expect(row.locator('.catalog-editor')).toHaveAttribute('open','');
+  await expect(popup).toBeHidden();
+});
+
+test('owner catalogue compact actions, category chips and sort popup', async ({context}) => {
+  const page=await signIn(context,true);
+  await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  const tools=page.locator('.product-actions');
+  await expect(tools.getByRole('button')).toHaveCount(3);
+  await expect(page.locator('.owner-category-strip').getByRole('button',{name:'All',exact:true})).toHaveAttribute('aria-pressed','true');
+  const dairy=page.locator('.owner-category-strip').getByRole('button',{name:'Dairy',exact:true});
+  await dairy.click();
+  await expect(dairy).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#owner-product-results article').filter({has:page.getByText('Milk',{exact:true})})).toBeVisible();
+  await expect(page.locator('#owner-product-results article').filter({has:page.getByText('Sugar',{exact:true})})).toHaveCount(0);
+  await page.locator('.owner-filter-menu summary').click();
+  await page.getByLabel('Sort By').selectOption('low');
+  await expect(page.locator('.owner-filter-menu')).not.toHaveAttribute('open','');
+  await expect(page.locator('#owner-product-results article').first()).toHaveCSS('margin-top','0px');
 });

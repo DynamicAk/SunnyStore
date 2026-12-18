@@ -9,6 +9,7 @@ import {
   notice,
   run,
   money,
+  titleCase,
   list,
   authSession,
   api,
@@ -37,10 +38,11 @@ function morePage(kind) {
   return p?.next ? button('Load more', run(async () => { await fetchPage(kind,p.next,true); render(); })) : null;
 }
 let addingProduct = false;
+const selectedProducts = new Set();
 let ownerQuery = '', ownerCategory = '', ownerSort = 'default';
 function ownerProductPrice(p) { const values = list(p.variants).filter(v => v.enabled !== false).map(v => v.offer ?? v.price).filter(Number.isFinite); return values.length ? Math.min(...values) : Infinity; }
 function ownerProductRows() { const matchesQuery = createMatcher(ownerQuery); const rows = list(state.products).filter(p => matchesQuery(p, state.categories?.[p.category]?.name) && (!ownerCategory || p.category === ownerCategory)); if (ownerSort === 'az' || ownerSort === 'za') rows.sort((a,b) => a.name.localeCompare(b.name) * (ownerSort === 'az' ? 1 : -1)); if (ownerSort === 'low' || ownerSort === 'high') rows.sort((a,b) => (ownerProductPrice(a) - ownerProductPrice(b)) * (ownerSort === 'low' ? 1 : -1)); return rows; }
-function updateOwnerResults() { if (tab === 'Products') { const target = document.querySelector('#owner-product-results'); if (target) target.replaceChildren(...ownerProductCards()); } else if (tab === 'Categories') { const matchesQuery = createMatcher(ownerQuery); document.querySelectorAll('.simple-category-list li').forEach(li => { li.hidden = !matchesQuery({name:li.dataset.categoryName}); }); } }
+function updateOwnerResults() { if (tab === 'Products') { const target = document.querySelector('#owner-product-results'); if (target) { target.replaceChildren(...ownerProductCards()); updateBulkBar(); } } else if (tab === 'Categories') { const matchesQuery = createMatcher(ownerQuery); document.querySelectorAll('.simple-category-list li').forEach(li => { li.hidden = !matchesQuery({name:li.dataset.categoryName}); }); } }
 let activeOwnerSpeech;
 function ownerHeaderSearch() {
   const field = input('ownerSearch', ownerQuery, {type:'search', inputmode:'search', autocomplete:'off', placeholder:'Search...', 'aria-label':'Search products or categories'});
@@ -67,6 +69,7 @@ function ownerHeaderSearch() {
 }
 function goTab(name, openEditor = false) {
   addingProduct = name === 'Products' && openEditor === true;
+  selectedProducts.clear();
   tab = name; viewGeneration++; render(); window.scrollTo(0,0);
   if (['Orders','Products','Customers','Owner'].includes(name)) void refresh().catch(e => notice(e.message));
 }
@@ -147,6 +150,8 @@ function ownerIcon(name) {
     moon: ['M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3Z'],
     plus: ['M12 5v14', 'M5 12h14'],
     upload: ['M12 16V3', 'M7 8l5-5 5 5', 'M4 16v4h16v-4'],
+    download: ['M12 3v13','M7 11l5 5 5-5','M4 16v4h16v-4'],
+    filter: ['M3 4h18l-7 8v7l-4 2v-9Z'],
     refresh: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
     sound: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9a4 4 0 0 1 0 6', 'M19 6a8 8 0 0 1 0 12'],
     mute: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9l6 6', 'M22 9l-6 6'],
@@ -246,6 +251,8 @@ function orderView(order) {
       el('span', { class: 'order-summary-status', 'data-status': order.status }, status(order.status)),
       ' · ',
       el('span', { class: 'order-summary-amount' }, money(order.total)),
+      el('span', { class: 'muted', style: 'display:block; flex-basis:100%; overflow-wrap:anywhere; white-space:normal' },
+        order.fulfilment === 'delivery' ? 'Address: ' + (order.address || 'Not available') : 'Pickup from store'),
     ),
   );
   details.append(
@@ -257,9 +264,20 @@ function orderView(order) {
     el(
       'p',
       {},
-      [order.phone, order.address, order.preferred, order.instructions].filter(Boolean).join(' · '),
+      [order.phone && 'Phone: ' + order.phone, order.preferred && 'Preferred time: ' + order.preferred, order.instructions && 'Instructions: ' + order.instructions].filter(Boolean).join(' · '),
     ),
-    linkWhatsApp(order.phone, 'Hello from Sunny Store about order ' + order.id) || '',
+    linkWhatsApp(order.phone, [
+      'Hello' + (order.name ? ' ' + order.name : '') + ',',
+      '',
+      'Greetings from Sunny Store!',
+      '',
+      '*Order ID:* ' + order.id,
+      '*Status:* ' + status(order.status),
+      '*Fulfilment:* ' + status(order.fulfilment),
+      '*Order total:* ' + money(order.total),
+      '',
+      'Thank you for shopping with Sunny Store.'
+    ].join('\n'), { label: 'Send WhatsApp Message', className: 'order-whatsapp-button' }) || '',
     el(
       'ul',
       {},
@@ -267,7 +285,7 @@ function orderView(order) {
         el(
           'li',
           {},
-          l.name +
+          titleCase(l.name) +
             ' · ' +
             l.label +
             ' × ' +
@@ -285,111 +303,18 @@ function orderView(order) {
     ),
   );
   const decisions = el('div', { class: 'staff-decisions' });
-  if (order.proposal) details.append(el('p', {}, 'Awaiting confirmation of ' + money(order.proposal.total)));
   if (['pending', 'revision'].includes(order.status)) {
-    const revised = order.proposal || order;
-    const listNode = el('div', { class: 'stack' });
-    const variants = list(state.products)
-      .filter((p) => p.enabled && !p.deleted && state.categories?.[p.category]?.enabled)
-      .flatMap((p) =>
-        list(p.variants)
-          .filter((v) => v.enabled)
-          .map((v) => [p.id + '/' + v.id, p.name + ' · ' + v.label]),
-      );
-    function addLine(line = {}) {
-      const product = select('variant', variants, line.product + '/' + line.variant);
-      const quantity = number('quantity', line.quantity || 1, { min: 1 });
-      const price = number('price', line.unitPrice === undefined ? '' : line.unitPrice / 100, {
-        required: false,
-        step: 0.01,
-        min: 0.01,
-      });
-      const row = el(
-        'fieldset',
-        {},
-        field('Item', product),
-        field('Quantity (pieces or grams)', quantity),
-        field('New unit price (₹, optional)', price),
-      );
-      row.append(button('Remove line', () => row.remove()));
-      listNode.append(row);
-    }
-    revised.lines.forEach(addLine);
-    details.append(
-      el(
-        'details',
-        { class: 'panel order-revision' },
-        el('summary', {}, 'Revise order'),
-        form(
-          'Send for customer confirmation',
-          async (data) => {
-            const lines = [...listNode.children].map((row) => {
-              const [product, variant] = row.querySelector('select').value.split('/'),
-                price = row.querySelector('[name=price]').value;
-              return {
-                product,
-                variant,
-                quantity: Number(row.querySelector('[name=quantity]').value),
-                ...(price ? { unitPrice: paise(price) } : {}),
-              };
-            });
-            await save('revise', { id: order.id, lines, deliveryFee: paise(data.fee || 0), reason: data.reason });
-          },
-          listNode,
-          button('Add line', () => addLine()),
-          order.fulfilment === 'delivery'
-            ? field('Delivery charge (₹)', number('fee', revised.deliveryFee / 100, { step: 0.01 }))
-            : null,
-          field('Reason', input('reason', '', { maxlength: 300 })),
-        ),
-      ),
+    decisions.append(
+      button('Accept order', run(async () => {
+        if (order.fulfilment === 'delivery' && !window.confirm('Confirm that the delivery address is within 10 km.')) return;
+        await save('accept', { id: order.id, radiusVerified: order.fulfilment === 'delivery' });
+      }), 'primary'),
+      action('Reject order', 'reject'),
     );
-    const reject = form(
-      'Reject order',
-      async (data) => save('reject', { id: order.id, reason: data.reason }),
-      field('Reason', input('reason', '', { required: true, maxlength: 300 })),
-    );
-    reject.classList.add('order-reject');
-    decisions.append(reject);
+  } else if (['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status)) {
+    decisions.append(action('Mark Completed', 'status', { status: 'completed' }));
   }
-  if (order.status === 'pending')
-    decisions.prepend(
-      form(
-        'Accept order',
-        async (data, node) => save('accept', { id: order.id, radiusVerified: node.elements.radius?.checked }),
-        order.fulfilment === 'delivery'
-          ? el('label', {}, checked('radius', false), 'I verified the address is within 10 km.')
-          : null,
-      ),
-    );
   if (decisions.children.length) details.append(decisions);
-  if (order.cancellationRequested)
-    details.append(
-      form(
-        'Approve cancellation',
-        async () => save('resolveCancellation', { id: order.id, approve: true }),
-      ),
-      action('Decline cancellation', 'resolveCancellation', { approve: false }),
-    );
-  else {
-    const transitions = {
-      accepted: ['preparing', 'Start preparing'],
-      preparing:
-        order.fulfilment === 'delivery' ? ['out_for_delivery', 'Dispatch'] : ['ready', 'Ready for pickup'],
-      ready: ['completed', 'Complete order'],
-      out_for_delivery: ['completed', 'Complete order'],
-    };
-    if (transitions[order.status]) {
-      const [next, label] = transitions[order.status];
-      details.append(
-        action(label, 'status', { status: next }),
-        button(
-          'Request cancellation',
-          run(async () => save('staffCancel', { id: order.id })),
-        ),
-      );
-    }
-  }
   return el('article', { class: 'panel order-card staff-order', 'data-status': order.status }, details);
 }
 async function compress(file) {
@@ -523,7 +448,7 @@ function productEditor(product = {}) {
       for (const file of imageFiles) uploaded.push(await upload(file));
       await save('product', {
         id: product.id,
-        name: data.name,
+        name: titleCase(data.name),
         description: data.description,
         keywords: data.keywords,
         category: data.category,
@@ -532,7 +457,7 @@ function productEditor(product = {}) {
         variants: lines,
       });
     },
-    field('Product name', input('name', product.name, { required: true, maxlength: 100 })),
+    field('Product name', input('name', titleCase(product.name), { required: true, maxlength: 100 })),
     field(
       'Category',
       select(
@@ -581,7 +506,7 @@ function productActions() {
   const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
   const editor = el('section', { class:'panel stack', hidden:!addingProduct }, el('h2', {}, 'Add new item'),
     list(state.categories).length ? productEditor() : el('p', {}, 'Create a category first.'));
-  const importButton = el('button', { type:'button', class:'secondary product-action', onclick:() => picker.click() }, ownerIcon('upload'), 'Import CSV');
+  const importButton = el('button', { type:'button', class:'secondary product-action', title:'Upload CSV', 'aria-label':'Upload CSV', onclick:() => picker.click() }, ownerIcon('upload'), 'Upload');
   picker.addEventListener('change', run(async () => {
     const file = picker.files[0]; picker.value = '';
     if (!file) return;
@@ -597,44 +522,83 @@ function productActions() {
     } finally { importButton.disabled = false; }
   }));
   return [el('div', { class:'product-actions' },
-    el('button', { type:'button', class:'secondary product-action', onclick:() => { addingProduct = editor.hidden; editor.hidden = !addingProduct; } }, ownerIcon('plus'), 'Add New Item'), importButton, picker), editor];
+    el('button', { type:'button', class:'secondary product-action', 'aria-expanded':String(addingProduct), onclick:e => { addingProduct = editor.hidden; editor.hidden = !addingProduct; e.currentTarget.setAttribute('aria-expanded',String(addingProduct)); } }, ownerIcon('plus'), 'Add'),
+    importButton,
+    el('button',{type:'button',class:'secondary product-action',title:'Download CSV','aria-label':'Download CSV',onclick:exportCatalog},ownerIcon('download'),'Download'),picker), editor];
 }
-function productSummary(p) {
-  const options = list(p.variants).filter(v => v.enabled !== false);
-  const prices = options.map(v => v.offer ?? v.price).filter(Number.isFinite);
-  const stateLabel = p.deleted ? 'Deleted' : !p.enabled ? 'Disabled' : !options.length ? 'No active options' : '';
-  const label = options.length === 1 ? options[0].label : options.length + ' options';
-  const price = prices.length ? (prices.length > 1 ? 'From ' : '') + money(Math.min(...prices)) : '';
-  return el('summary', { class: 'inventory-summary' },
-    el('strong', {}, p.name),
-    el('span', {}, [stateLabel || label, price].filter(Boolean).join(' · ')));
+function exportCatalog() {
+  download('sunny-products.csv',csv([
+    ['Product Name','Category','Type','Size','Price','Offer Price','Minimum Weight','Description','Image URL'],
+    ...list(state.products).filter(p=>!p.deleted).flatMap(p=>list(p.variants).map(v=>[p.name,state.categories?.[p.category]?.name,v.type,v.label,v.price/100,v.offer==null?'':v.offer/100,v.min,p.description,p.images?.[0]]))
+  ]),'text/csv');
 }
-
+function updateBulkBar() {
+  const bar=document.querySelector('#owner-bulk-bar');
+  if(!bar)return;
+  const rows=ownerProductRows().filter(p=>!p.deleted);
+  const chosen=rows.filter(p=>selectedProducts.has(p.id));
+  bar.replaceChildren(el('label',{},el('input',{type:'checkbox',checked:rows.length>0&&chosen.length===rows.length,disabled:!rows.length,onchange:e=>{rows.forEach(p=>e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id));updateOwnerResults();}}),'Select All'),el('span',{},chosen.length+' Selected'),...(chosen.length ? [button('Bulk Prices',()=>openBulkPrices(chosen)),button('Clear',()=>{selectedProducts.clear();updateOwnerResults();})] : []));
+}
+function openBulkPrices(products) {
+  const variants=products.flatMap(p=>list(p.variants).map(v=>({p,v})));
+  if(variants.length>100){notice('Select up to 100 product sizes.');return;}
+  const dialog=el('dialog',{class:'panel catalog-dialog','aria-label':'Bulk price editing'});
+  const fields=variants.map(({p,v})=>({p,v,control:number('price',v.price/100,{min:0.01,step:0.01})}));
+  dialog.append(el('h2',{},'Bulk Price Editing'),form('Save Prices',async()=>{
+    const changes=fields.filter(x=>paise(x.control.value)!==x.v.price).map(x=>({product:x.p.id,variant:x.v.id,price:paise(x.control.value)}));
+    if(!changes.length){dialog.close();return;}
+    if(!confirm('Update '+changes.length+' prices? Offers above the new price will be removed.'))return;
+    await api('bulk',{changes});selectedProducts.clear();dialog.close();await refresh();notice('Prices updated.');
+  },...fields.map(x=>field(titleCase(x.p.name)+' · '+x.v.label,x.control))),button('Cancel',()=>dialog.close()));
+  dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+}
+document.addEventListener('click',event=>{document.querySelectorAll('.catalog-menu[open],.owner-filter-menu[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});});
 function ownerProductCards() {
-  return ownerProductRows().map(p =>
-      el(
-        'article',
-        { class: 'panel' },
-        el(
-          'details',
-          {},
-          productSummary(p),
-          productEditor(p),
-          button(
-            p.deleted ? 'Recover product' : 'Soft-delete product',
-            run(async () => save('productState', { id: p.id, mode: p.deleted ? 'recover' : 'delete' })),
-          ),
-        ),
-      ),
-
-  );
+  const rows=ownerProductRows();
+  if(!rows.length)return [el('p',{class:'muted'},'No matching products.')];
+  return rows.map(p=>{
+    const options=list(p.variants).filter(v=>v.enabled!==false),price=ownerProductPrice(p);
+    const label=p.deleted?'Deleted':p.enabled===false?'Hidden':!options.length?'No Active Options':options.length===1?options[0].label:options.length+' Options';
+    const editor=el('details',{class:'catalog-editor'},el('summary',{},'Edit Product'));
+    editor.addEventListener('toggle',()=>{if(editor.open&&editor.children.length===1)editor.append(productEditor(p));});
+    const menu=el('details',{class:'catalog-menu'},el('summary',{'aria-label':'Actions for '+titleCase(p.name)},'⋮'),
+      el('div',{class:'catalog-menu-popup'},
+        button('Edit Product',()=>{editor.open=true;menu.open=false;}),
+        button(p.deleted?'Recover Product':'Delete Product',run(async()=>{
+          menu.open=false;
+          if(confirm((p.deleted?'Recover ':'Delete ')+p.name+'?'))await save('productState',{id:p.id,mode:p.deleted?'recover':'delete'});
+        }))));
+    menu.addEventListener('toggle',()=>{
+      if(menu.open) document.querySelectorAll('.catalog-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
+    });
+    menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
+    return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},
+      el('input',{type:'checkbox','aria-label':'Select '+p.name,disabled:!!p.deleted,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
+      p.images?.[0]?el('img',{class:'catalog-thumb',src:p.images[0],alt:'',loading:'lazy'}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
+      el('div',{class:'catalog-info'},el('strong',{},titleCase(p.name)),el('small',{},[label,Number.isFinite(price)?(options.length>1?'From ':'')+money(price):''].filter(Boolean).join(' · '))),
+      button('Edit',()=>{editor.open=!editor.open;}),menu),editor);
+  });
 }
 function products() {
-  const categoryFilter = select('ownerCategory', [['','All Categories'], ...list(state.categories).map(c=>[c.id,c.name])], ownerCategory);
-  const sorter = select('ownerSort', [['default','Default'],['az','Name A–Z'],['za','Name Z–A'],['low','Price Low to High'],['high','Price High to Low']], ownerSort);
-  categoryFilter.addEventListener('change',()=>{ ownerCategory=categoryFilter.value; updateOwnerResults(); });
-  sorter.addEventListener('change',()=>{ ownerSort=sorter.value; updateOwnerResults(); });
-  return [...productActions(), el('h2',{},'List of Products'), el('div',{class:'owner-product-filters'}, field('Category',categoryFilter),field('Sort By',sorter)), el('div',{id:'owner-product-results',class:'stack'},ownerProductCards())];
+  const categories = list(state.categories).sort((a,b)=>(a.position ?? 0)-(b.position ?? 0));
+  const choices = [['','All'],...categories.map(c=>[c.id,titleCase(c.name)])];
+  const strip = el('div',{class:'owner-category-strip',role:'group','aria-label':'Product categories'});
+  const chips = choices.map(([id,label])=>el('button',{
+    type:'button',class:'owner-category-chip secondary','aria-pressed':String(ownerCategory===id),
+    onclick:()=>{
+      ownerCategory=id; selectedProducts.clear();
+      chips.forEach((chip,i)=>chip.setAttribute('aria-pressed',String(choices[i][0]===id)));
+      updateOwnerResults();
+    }
+  },label));
+  strip.append(...chips);
+  const sorter=select('ownerSort',[['default','Default'],['az','Name A–Z'],['za','Name Z–A'],['low','Price Low to High'],['high','Price High to Low']],ownerSort);
+  const filter=el('details',{class:'owner-filter-menu'},el('summary',{'aria-label':'Filter and sort products',title:'Filter and sort products'},ownerIcon('filter')),
+    el('div',{class:'owner-filter-popup'},field('Sort By',sorter)));
+  sorter.addEventListener('change',()=>{ownerSort=sorter.value;updateOwnerResults();filter.open=false;filter.querySelector('summary').focus();});
+  filter.addEventListener('keydown',e=>{if(e.key==='Escape'){filter.open=false;filter.querySelector('summary').focus();}});
+  queueMicrotask(()=>{updateBulkBar();const active=strip.querySelector('[aria-pressed="true"]');if(active)strip.scrollLeft=Math.max(0,active.offsetLeft-strip.offsetLeft);});
+  return [...productActions(),el('div',{class:'owner-product-filters'},strip,filter),el('div',{id:'owner-bulk-bar',class:'catalog-bulk'}),el('div',{id:'owner-product-results',class:'stack'},ownerProductCards())];
 }
 function categories() {
   const categories = list(state.categories).sort((a, b) => a.position - b.position);
@@ -764,7 +728,7 @@ function analytics() {
         list(popular)
           .sort((a, b) => b.count - a.count)
           .slice(0, 10)
-          .map((p) => el('li', {}, p.name + ' · ' + p.count + ' order lines')),
+          .map((p) => el('li', {}, titleCase(p.name) + ' · ' + p.count + ' order lines')),
       ),
     );
     chart?.destroy();

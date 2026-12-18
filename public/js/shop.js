@@ -9,6 +9,7 @@ import {
   notice,
   run,
   money,
+  titleCase,
   readLocal,
   authSession,
   api,
@@ -149,16 +150,26 @@ async function loadCatalog() {
     notice('Unavailable items were removed from your cart.');
   }
 }
+function looseStep() {
+  const rounding = Number(settings().rounding) || 5;
+  let a = 250, b = rounding;
+  while (b) [a, b] = [b, a % b];
+  return 250 / a * rounding;
+}
+function looseStart(v) {
+  const step = looseStep();
+  return Math.max(step, Math.ceil((v.min || 1) / step) * step);
+}
 function add(product, v, quantity) {
-  const min = v.type === 'loose' ? v.min : 1;
+  const existing = cart.find((line) => line.product === product.id && line.variant === v.id);
+  const min = v.type === 'loose' ? (v.min || 1) : 1;
   if (
     !Number.isSafeInteger(quantity) ||
-    quantity < min ||
+    quantity < 1 || (existing?.quantity || 0) + quantity < min ||
     quantity > (v.type === 'loose' ? 1000000 : 999) ||
     (v.type === 'loose' && quantity % settings().rounding)
   )
     throw Error('Enter a valid quantity or weight.');
-  const existing = cart.find((line) => line.product === product.id && line.variant === v.id);
   if (existing) {
     if (existing.quantity + quantity > (v.type === 'loose' ? 1000000 : 999))
       throw Error('The cart quantity exceeds the limit.');
@@ -200,7 +211,7 @@ function celebrateAdd() {
   ], { duration: 390, easing: 'ease-out' });
 }
 
-function quantityStepper(quantity) {
+function quantityStepper(quantity, increment = 1, labelText = 'Quantity') {
   const min = Number(quantity.min) || 1;
   const max = Number(quantity.max) || 999;
   quantity.max = String(max);
@@ -211,8 +222,8 @@ function quantityStepper(quantity) {
     quantity.dispatchEvent(new Event('input', { bubbles: true }));
     quantity.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  const minus = button('−', () => adjust(-1), 'secondary qty-minus');
-  const plus = button('+', () => adjust(1), 'secondary qty-plus');
+  const minus = button('−', () => adjust(-increment), 'secondary qty-minus');
+  const plus = button('+', () => adjust(increment), 'secondary qty-plus');
   minus.setAttribute('aria-label', 'Decrease quantity');
   plus.setAttribute('aria-label', 'Increase quantity');
   const sync = () => {
@@ -223,7 +234,7 @@ function quantityStepper(quantity) {
   quantity.addEventListener('change', sync);
   const wrapper = el('div', { class: 'quantity-stepper' }, minus, quantity, plus);
   quantity.id ||= 'sunny-quantity-' + (++quantitySequence);
-  const label = el('label', { for: quantity.id }, 'Quantity');
+  const label = el('label', { for: quantity.id }, labelText);
   sync();
   return el('div', { class: 'field quantity-field' }, label, wrapper);
 }
@@ -267,18 +278,18 @@ function variantPicker(product) {
       el('span', {}, loose ? '/ kg' : (v.label ?? '')),
     );
     form.classList.toggle('purchase-loose', loose);
-    const weight = input('quantity', loose ? Math.max(rounding, Math.ceil(v.min / rounding) * rounding) : 1, {
+    const weight = input('quantity', loose ? looseStart(v) : 1, {
       type: 'number',
       required: true,
-      min: loose ? rounding : 1,
+      min: loose ? Math.ceil((v.min || 1) / rounding) * rounding : 1,
       step: loose ? rounding : 1,
     });
     const line = cart.find(item => item.product === product.id && item.variant === v.id);
-    const increment = loose ? Math.max(rounding, Math.ceil(v.min / rounding) * rounding) : 1;
+    const increment = loose ? looseStep() : 1;
     const max = loose ? 1000000 : 999;
     if (line) {
       const minus = button('−', run(async () => {
-        if (line.quantity - increment < (loose ? v.min : 1)) {
+        if (line.quantity - increment < (loose ? Math.max(looseStart(v), v.min || 1) : 1)) {
           cart = cart.filter(item => item !== line);
         } else {
           line.quantity -= increment;
@@ -295,13 +306,13 @@ function variantPicker(product) {
       plus.setAttribute('aria-label', 'Increase quantity');
       plus.disabled = line.quantity + increment > max;
       action.replaceChildren(el('div', { class: 'catalog-cart-stepper' }, minus,
-        el('output', { 'aria-label': 'Quantity in cart', 'aria-live': 'polite' }, String(line.quantity) + (loose ? ' g' : '')), plus));
+        el('output', { 'aria-label': 'Quantity in cart', 'aria-live': 'polite' }, loose ? (line.quantity >= 1000 ? (line.quantity / 1000) + 'kg' : line.quantity + 'g') : String(line.quantity)), plus));
     } else {
-      const addButton = formButton(loose || page === 'product' ? 'Add to cart' : 'Add');
+      const addButton = formButton(page === 'product' ? 'Add to cart' : 'Add');
       addButton.setAttribute('aria-label', 'Add to cart');
       action.replaceChildren(addButton);
     }
-    if (!loose) {
+    if (!loose || page !== 'product') {
       weight.type = 'hidden';
       controls.replaceChildren(weight);
       return;
@@ -352,15 +363,15 @@ function productFavourite(product) {
   return favourite;
 }
 function productImage(product, src, lazy = true) {
-  return src ? el('img', { class: 'product-image', src, alt: product.name, loading: lazy ? 'lazy' : 'eager' })
+  return src ? el('img', { class: 'product-image', src, alt: titleCase(product.name), loading: lazy ? 'lazy' : 'eager' })
     : el('div', { class: 'product-image fallback', 'aria-hidden': 'true' }, product.name.slice(0, 1).toUpperCase());
 }
 function productCard(product) {
-  const imageLink = el('button', { type: 'button', class: 'product-image-link', 'aria-label': 'View details for ' + product.name, onclick: () => openProduct(product) }, productImage(product, product.images?.[0]));
+  const imageLink = el('button', { type: 'button', class: 'product-image-link', 'aria-label': 'View details for ' + titleCase(product.name), onclick: () => openProduct(product) }, productImage(product, product.images?.[0]));
   return el('article', { class: 'card catalog-card' },
     el('div', { class: 'catalog-media' }, imageLink, productFavourite(product)),
     el('div', { class: 'catalog-card-body' },
-      el('h2', {}, el('button', { type: 'button', class: 'product-name-link', onclick: () => openProduct(product) }, product.name)),
+      el('h2', {}, el('button', { type: 'button', class: 'product-name-link', onclick: () => openProduct(product) }, titleCase(product.name))),
       variantPicker(product)));
 }
 function productView() {
@@ -379,7 +390,7 @@ function productView() {
     el('article', { class: 'panel product-detail-panel' },
       el('div', { class: 'detail-gallery' }, hero, thumbs),
       el('div', { class: 'detail-info stack' },
-        el('h1', {}, product.name),
+        el('h1', {}, titleCase(product.name)),
         variantPicker(product),
         el('section', { class: 'detail-description' }, el('h2', {}, 'Product details'),
           el('p', {}, product.description || 'No additional description available.')))),
@@ -583,10 +594,10 @@ function cartView() {
         { class: 'panel cart-item' },
         el('div', { class: 'cart-item-image' }, productImage(p, p.images?.[0])),
         el('div', { class: 'cart-item-info' },
-          el('h2', {}, p.name + ' · ' + (v.label ?? '')),
+          el('h2', {}, titleCase(p.name) + ' · ' + (v.label ?? '')),
           lineTotal),
         el('div', { class: 'cart-item-controls' },
-          loose ? field('Weight (g)', quantity) : quantityStepper(quantity),
+          quantityStepper(quantity, loose ? looseStep() : 1, loose ? 'Weight (g)' : 'Quantity'),
           button('Remove', () => {
             cart = cart.filter((item) => item !== line);
             saveCart();
@@ -706,7 +717,7 @@ function checkout() {
     el('section', { class: 'checkout-summary' },
       el('h2', {}, 'Order summary'),
       ...cart.filter(variant).map(line => el('div', { class: 'row between' },
-        el('span', {}, find(line).name + ' · ' + variant(line).label),
+        el('span', {}, titleCase(find(line).name) + ' · ' + variant(line).label),
         el('strong', {}, money(total(variant(line), line.quantity))))),
       el('div', { class: 'row between checkout-total' }, el('strong', {}, 'Product subtotal'), el('strong', {}, money(subtotal()))),
       el('p', { class: 'muted' }, 'Delivery charges, if applicable, will be confirmed by the shop.')),
@@ -735,7 +746,7 @@ function receipt(order) {
         el(
           'li',
           {},
-          line.name + ' · ' + line.label + ' × ' + line.quantity + (line.type === 'loose' ? ' g' : ''),
+          titleCase(line.name) + ' · ' + line.label + ' × ' + line.quantity + (line.type === 'loose' ? ' g' : ''),
           el('strong', {}, money(line.total)),
         ),
       ),
@@ -766,63 +777,12 @@ function orders() {
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((o) => {
         const controls = [];
-        if (active(o))
-          controls.push(
-            button(
-              o.cancellationRequested
-                ? 'Cancellation requested'
-                : ['pending', 'revision'].includes(o.status)
-                  ? 'Cancel order'
-                  : 'Request cancellation',
-              run(async () => {
-                if (o.cancellationRequested) return;
-                await api('cancel', { id: o.id });
-                await refreshAccount();
-                render();
-              }),
-            ),
-          );
-        if (o.proposal)
-          controls.push(
-            el(
-              'div',
-              { class: 'panel' },
-              el('h3', {}, 'Proposed changes'),
-              el('p', {}, o.proposal.reason),
-              el(
-                'ul',
-                {},
-                o.proposal.lines.map((l) =>
-                  el(
-                    'li',
-                    {},
-                    l.name +
-                      ' ' +
-                      l.label +
-                      ' × ' +
-                      l.quantity +
-                      (l.type === 'loose' ? ' g' : '') +
-                      ' · ' +
-                      money(l.total),
-                  ),
-                ),
-              ),
-              el(
-                'p',
-                {},
-                'Delivery ' + money(o.proposal.deliveryFee) + ' · New total ' + money(o.proposal.total),
-              ),
-              button(
-                'Confirm revision',
-                run(async () => {
-                  await api('confirm', { id: o.id, proposal: o.proposal.id });
-                  await refreshAccount();
-                  render();
-                }),
-                'primary',
-              ),
-            ),
-          );
+        if (['pending', 'revision'].includes(o.status))
+          controls.push(button('Cancel order', run(async () => {
+            await api('cancel', { id: o.id });
+            await refreshAccount();
+            render();
+          })));
         const entry = el(
           'article',
           { class: 'panel order-card customer-order', 'data-status': o.status },
@@ -832,7 +792,17 @@ function orders() {
           el(
             'div',
             { class: 'row tools order-actions' },
-            linkWhatsApp(settings().whatsapp, 'Hello Sunny Store, I am contacting you about order ' + o.id),
+            linkWhatsApp(settings().whatsapp, [
+              'Hello Sunny Store,',
+              '',
+              'I would like to enquire about my order.',
+              '',
+              '*Order ID:* ' + o.id,
+              '*Status:* ' + status(o.status),
+              '*Order total:* ' + money(o.total),
+              '',
+              'Thank you.'
+            ].join('\n')),
             button('Print receipt', () => {
               entry.classList.add('print-target');
               document.body.classList.add('printing');
@@ -936,53 +906,43 @@ profileDrawer.addEventListener('click', (event) => {
 });
 function openProfileMenu() {
   const brand = settings();
-  const menuAction = (label, symbol, action) => el('button', {
+  const glyph = path => el('span', { class: 'profile-menu-symbol', 'aria-hidden': 'true' }, roundedIcon(path));
+  const icons = {
+    user: 'M20 21v-2a7 7 0 0 0-7-7h-2a7 7 0 0 0-7 7v2M12 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+    edit: 'M12 20H4v-8L15 3l6 6-9 11ZM13 5l6 6',
+    phone: 'M22 16.9v3a2 2 0 0 1-2.2 2A19 19 0 0 1 3 5.2 2 2 0 0 1 5 3h3l2 5-3 2a15 15 0 0 0 7 7l2-3 6 2.9Z',
+    chat: 'M21 11.5a9 9 0 0 1-9 9 9 9 0 0 1-4-.9L3 21l1.4-5A9 9 0 1 1 21 11.5Z',
+    store: 'M3 9l2-6h14l2 6M3 9v3a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 15v6h14v-6M10 21v-5h4v5',
+    exit: 'M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7',
+  };
+  const menuAction = (label, path, action) => el('button', {
     type: 'button', class: 'profile-menu-item', onclick: run(async () => { closeProfileMenu(); await action(); })
-  }, el('span', { class: 'profile-menu-symbol', 'aria-hidden': 'true' }, symbol), el('span', {}, label), el('span', { 'aria-hidden': 'true' }, '›'));
-  const accountPage = view => openAccountView(view);
-  const faqContent = el('div', { class: 'profile-faq-content', 'aria-live': 'polite' });
-  const faqSection = el('details', { class: 'profile-faq', ontoggle: async (event) => {
-    if (!event.currentTarget.open || faqContent.dataset.loaded) return;
-    faqContent.textContent = 'Loading…';
-    try {
-      const { faq } = await import('./faq.js');
-      faqContent.textContent = faq;
-      faqContent.dataset.loaded = 'true';
-    } catch { faqContent.textContent = 'Help is unavailable offline. Please try again.'; }
-  } }, el('summary', {}, 'Help & FAQs'), faqContent);
+  }, glyph(path), el('span', {}, label), el('span', { class: 'profile-menu-chevron', 'aria-hidden': 'true' }, '›'));
+  const menuLink = (label, path, href, external = false) => el('a', {
+    class: 'profile-menu-item', href, ...(external ? { target: '_blank', rel: 'noopener' } : {})
+  }, glyph(path), el('span', {}, label), el('span', { class: 'profile-menu-chevron', 'aria-hidden': 'true' }, '›'));
   const contactNumber = String(brand.phone || '').replace(/[^+0-9]/g, '');
+  const whatsapp = linkWhatsApp(brand.whatsapp, 'Hello Sunny Store');
   profileDrawer.replaceChildren(
     el('div', { class: 'profile-drawer-heading row between' },
-      el('h2', { id: 'profile-menu-title' }, 'Your account'),
-      el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close profile menu', autofocus: true, onclick: closeProfileMenu }, '×')),
+      el('h2', { id: 'profile-menu-title' }, 'Your Account'),
+      el('button', { type: 'button', class: 'secondary profile-close', 'aria-label': 'Close profile menu', autofocus: true, onclick: closeProfileMenu },
+        roundedIcon('M6 6l12 12M18 6L6 18'))),
     el('section', { class: 'profile-menu-identity' },
       el('span', { class: 'profile-avatar', 'aria-hidden': 'true' }, profileGlyph.cloneNode(true)),
-      el('strong', {}, account?.profile?.name || 'Guest customer')),
+      el('strong', {}, account?.profile?.name || 'Guest Customer')),
     el('nav', { class: 'profile-menu-links', 'aria-label': 'Account options' },
-      menuAction('My profile', '◉', () => accountPage('profile')),
-      menuAction('Edit personal details', '✎', async () => { await refreshAccount(); navigate('details'); }),
-      menuAction('Shopping cart', '▣', () => navigate('cart'))),
-    faqSection,
-    el('section', { class: 'profile-contact stack' },
-      el('h3', {}, 'Contact the shop'),
+      menuAction('My Profile', icons.user, () => openAccountView('profile')),
+      menuAction('Edit Details', icons.edit, async () => { await refreshAccount(); navigate('details'); })),
+    el('section', { class: 'profile-contact' },
+      el('h3', {}, 'Contact Store'),
       el('p', {}, brand.location || 'Kirari Suleman Nagar, Delhi'),
-      el('p', {}, 'Shop hours: ' + (brand.hours || '7 AM – 10 PM')),
-      contactNumber ? el('a', { href: 'tel:' + contactNumber }, 'Call shop') : null,
-      linkWhatsApp(brand.whatsapp, 'Hello Sunny Store')),
-    el('section', { class: 'profile-privacy' },
-      el('h3', {}, 'Privacy'),
-      el('p', { class: 'muted' }, 'Your orders and favourites are linked to this browser. Clearing browser data or switching devices can remove access.'),
-      el('button', { type: 'button', class: 'profile-delete-request', onclick: run(async () => {
-        if (!window.confirm('Submit a request to delete your customer information?')) return;
-        await customer();
-        await api('requestDeletion', {});
-        closeProfileMenu();
-        notice('Deletion request submitted.');
-      }) }, 'Request data deletion')),
-    el('div', { class: 'profile-exit-actions' },
-      el('a', { class: 'owner-entry-link', href: '/owner/' }, 'Store owner sign in'),
-      button('Return to welcome', () => {
-        closeProfileMenu();
+      el('p', {}, brand.hours || '7 AM – 10 PM'),
+      contactNumber ? menuLink('Call Store', icons.phone, 'tel:' + contactNumber) : null,
+      whatsapp ? menuLink('WhatsApp', icons.chat, whatsapp.href, true) : null),
+    el('nav', { class: 'profile-exit-actions', 'aria-label': 'Other options' },
+      menuLink('Store Owner Sign In', icons.store, '/owner/'),
+      menuAction('Return to Welcome', icons.exit, () => {
         localStorage.removeItem('sunny.onboardedV2');
         onlyFavourites = false;
         category = '';
