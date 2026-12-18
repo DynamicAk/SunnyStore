@@ -422,3 +422,16 @@ test('owner catalogue compact actions, category chips and sort popup', async ({c
   await expect(page.locator('.owner-filter-menu')).not.toHaveAttribute('open','');
   await expect(page.locator('#owner-product-results article').first()).toHaveCSS('margin-top','0px');
 });
+
+test('owner can open the image library and review bulk upload filenames', async ({context}) => {
+  const page=await signIn(context,true);
+  await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  await page.getByRole('button',{name:'Image Library',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Image Library'});
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Choose image files').setInputFiles({name:'Basmati-Rice-1kg.webp',mimeType:'image/webp',buffer:Buffer.from('demo')});
+  await expect(dialog.getByLabel('Basmati-Rice-1kg.webp')).toHaveValue('Basmati Rice 1kg');
+  await expect(dialog.getByRole('button',{name:'Save Category Image',exact:true})).toBeVisible();
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+});

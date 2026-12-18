@@ -1,3 +1,4 @@
+import { imageName, matchKey, imageResolver, safeImage } from './image-manager.js';
 export class StoreError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -28,7 +29,7 @@ function withOther(categories) {
   const result = { ...categories };
   const existing = items(result).find(c => categoryName(c.name) === 'other');
   const id = existing?.id || (result.other ? 'default-other' : 'other');
-  result[id] = { id, name: 'Other', position: 9999, enabled: true };
+  result[id] = { ...existing, id, name: 'Other', position: 9999, enabled: true };
   return result;
 }
 const integer = (value, min, max = 100000000) => Number.isSafeInteger(value) && value >= min && value <= max;
@@ -47,11 +48,6 @@ const selected = (object, fields) =>
   Object.fromEntries(
     fields.filter((field) => object?.[field] !== undefined).map((field) => [field, object[field]]),
   );
-const safeImage = (url, cloud) =>
-  typeof url === 'string' &&
-  cloud &&
-  url.startsWith('https://res.cloudinary.com/' + cloud + '/image/upload/') &&
-  url.length < 600;
 const active = ['pending', 'revision', 'accepted', 'preparing', 'ready', 'out_for_delivery'];
 const next = {
   accepted: ['completed'],
@@ -61,6 +57,7 @@ const next = {
 };
 const fields = [
   'products',
+  'imageLibrary',
   'categories',
   'inventory',
   'orders',
@@ -81,7 +78,8 @@ export function roleFor(db, identity) {
       ? 'customer'
       : 'guest';
 }
-export function catalog(db) {
+export function catalog(db, cloud) {
+  const resolveImage = imageResolver(db, cloud);
   const settings = {
     ...DEFAULTS,
     ...selected(db.shopSettings, [
@@ -105,16 +103,18 @@ export function catalog(db) {
   const enabled = new Set(categories.map((c) => c.id));
   const products = items(db.products)
     .filter((p) => p.enabled && !p.deleted && enabled.has(p.category))
-    .map((p) => ({
-      ...selected(p, ['id', 'name', 'category', 'keywords', 'description', 'images']),
+    .map((p) => { const resolved = resolveImage(p); return {
+      ...selected(p, ['id', 'name', 'category', 'keywords', 'description']),
+      images: resolved.images,
+      categoryImage: resolved.categoryImage,
       variants: items(p.variants)
         .filter((v) => v.enabled)
         .map((v) => selected(v, ['id', 'label', 'type', 'price', 'offer', 'min'])),
-    }))
+    }; })
     .filter((p) => p.variants.length);
   return { settings, categories, products };
 }
-export function dashboard(db, identity) {
+export function dashboard(db, identity, cloud) {
   const role = roleFor(db, identity);
   if (role === 'customer')
     return {
@@ -131,11 +131,19 @@ export function dashboard(db, identity) {
     'customers',
     'categories',
     'products',
+    'imageLibrary',
     'inventory',
     'inventoryTransactions',
     'dailyAnalytics',
     'shopSettings',
   ]);
+  if (data.products) {
+    const resolveImage = imageResolver(db, cloud);
+    data.products = Object.fromEntries(Object.entries(data.products).map(([id,p]) => {
+      const resolved = resolveImage(p);
+      return [id, {...p, displayImages: resolved.images, imageSource: resolved.source, categoryImage: resolved.categoryImage}];
+    }));
+  }
   return {
     role,
     ...data,
@@ -199,7 +207,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion', 'saveProfile'].includes(action);
   const owner = ['settings', 'processDeletion', 'restore'].includes(action);
   requireThat(customer ? role === 'customer' : owner ? role === 'owner' : staff(role), 'Access denied', 403);
-  if (role === 'owner' && ['category','product','importProducts','importCsv'].includes(action)) db.categories = withOther(db.categories);
+  if (role === 'owner' && ['category','categoryImage','imageLibrary','product','importProducts','importCsv'].includes(action)) db.categories = withOther(db.categories);
   let record,
     customerNotice,
     result = { ok: true };
@@ -344,7 +352,24 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       requireThat(key(record) && name && integer(position, 0, 9999), 'Invalid category');
       requireThat(record !== other.id, 'Other is a permanent category');
       requireThat(!items(db.categories).some(c => c.id !== record && categoryName(c.name) === categoryName(name)), 'Category already exists', 409);
-      db.categories[record] = { id: record, name, position, enabled: input.enabled === undefined ? (previous?.enabled ?? true) : input.enabled === true };
+      db.categories[record] = { ...previous, id: record, name, position, enabled: input.enabled === undefined ? (previous?.enabled ?? true) : input.enabled === true };
+    }
+  } else if (action === 'categoryImage') {
+    requireThat(key(input.category) && db.categories[input.category], 'Unknown category');
+    requireThat(input.url === '' || safeImage(input.url, cloud), 'Invalid category image');
+    db.categories[input.category].image = input.url;
+  } else if (action === 'imageLibrary') {
+    requireThat(Array.isArray(input.entries) && input.entries.length > 0 && input.entries.length <= 30, 'Choose one to thirty images');
+    const seen = new Set();
+    for (const [index, entry] of input.entries.entries()) {
+      const name = clean(entry?.name, 100), category = entry?.category;
+      requireThat(name && imageName(name) && key(category) && db.categories[category] && safeImage(entry?.url, cloud), 'Invalid library image');
+      const normalized = matchKey(category, name);
+      requireThat(!seen.has(normalized), 'Duplicate image name in this batch');
+      seen.add(normalized);
+      const existing = items(db.imageLibrary).find(e => matchKey(e.category, e.name) === normalized);
+      const entryId = existing?.id || id + '-image-' + index;
+      db.imageLibrary[entryId] = {id:entryId, category, name, url:entry.url};
     }
   } else if (action === 'product') {
     record = input.id || id;
@@ -357,7 +382,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       Array.isArray(input.variants) && input.variants.length > 0 && input.variants.length <= 20,
       'Add one to twenty variants',
     );
-    const images = input.images || [];
+    const images = input.images ?? db.products[record]?.images ?? [];
     requireThat(
       Array.isArray(images) && images.length <= 3 && images.every((url) => safeImage(url, cloud)),
       'Use up to three Cloudinary images',

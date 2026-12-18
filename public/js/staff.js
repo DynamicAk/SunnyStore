@@ -20,6 +20,7 @@ import {
   readLocal,
 } from './core.js';
 import { createMatcher, voiceSearchLanguage } from './search.js';
+import { imageName, fileImageName } from './images.js';
 const root = document.querySelector('#app'),
   ownerPage = true;
 let unsubscribe;
@@ -389,6 +390,14 @@ function productEditor(product = {}) {
     );
   }
   showImages();
+  const reusable = [...new Map([
+    ...list(state.imageLibrary).map(e => [e.url, {url:e.url,name:e.name}]),
+    ...list(state.products).flatMap(p => (p.images || []).map(url => [url,{url,name:p.name}]))
+  ]).values()].sort((a,b)=>a.name.localeCompare(b.name));
+  const existingImage = select('existingImage', [['','Select Existing Image'], ...reusable.map(e=>[e.url,e.name])], '');
+  const sourceLabel = el('p',{class:'muted'}, images.length ? 'Manual images take priority.' :
+    'Automatic matching enabled. ' + (product.imageSource ? 'Current: '+product.imageSource+'.' : ''));
+  const autoPreview = !images.length && product.displayImages?.[0] ? el('img',{src:product.displayImages[0],width:70,alt:'Current automatic image',loading:'lazy'}) : null;
   function addVariant(v = {}) {
     const type = select(
       'type',
@@ -468,7 +477,14 @@ function productEditor(product = {}) {
     ),
     field('Description', textarea('description', product.description || '', { maxlength: 1500 })),
     field('Search keywords', input('keywords', product.keywords, { maxlength: 500 })),
-    preview,
+    preview, sourceLabel, autoPreview,
+    el('div',{class:'row'}, existingImage, button('Use Image',()=>{
+      if (!existingImage.value || images.includes(existingImage.value)) return;
+      if (images.length+pendingImages.length>=3) {notice('Use up to three images.');return;}
+      images.push(existingImage.value); showImages();
+      sourceLabel.textContent='Manual images take priority.'; if(autoPreview) autoPreview.hidden=true;
+    })),
+    button('Use Automatic Matching',()=>{images.length=0;pendingImages.length=0;showImages();showPending();sourceLabel.textContent='Automatic matching enabled.';if(autoPreview)autoPreview.hidden=false;}),
     el('div', { class: 'product-image-choices' }, field('Choose image files', files), field('Take photo (camera)', camera)),
     el('p', { class: 'muted' }, 'Up to three images in total.'),
     pendingPreview,
@@ -502,6 +518,64 @@ function parseProductCSV(text) {
   if (!records.length || records.length > 500) throw Error('Choose a CSV with 1 to 500 product rows.');
   return records.map(r => r && r.length === header.length ? Object.fromEntries(header.map((k,i) => [k,r[i]]).filter(([k]) => k)) : null);
 }
+function openImageLibrary() {
+  const dialog = el('dialog',{class:'panel catalog-dialog','aria-label':'Image Library'});
+  const cats = list(state.categories).sort((a,b)=>a.name.localeCompare(b.name));
+  const category = select('libraryCategory',cats.map(c=>[c.id,c.name]),ownerCategory || cats[0]?.id);
+  const files = input('libraryFiles','',{type:'file',accept:'image/*',multiple:true});
+  const rows = el('div',{class:'stack'}), progress = el('p',{'aria-live':'polite'});
+  let entries = [], busy = false;
+  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+  files.addEventListener('change',()=>{
+    if(files.files.length>30){files.value='';notice('Choose up to 30 images at a time.');return;}
+    entries=[...files.files].map(file=>({file,name:input('imageName',fileImageName(file.name),{required:true,maxlength:100}),url:''}));
+    rows.replaceChildren(...entries.map(e=>field(e.file.name,e.name)));
+  });
+  const defaultFile=input('categoryImageFile','',{type:'file',accept:'image/*'});
+  const defaultPreview=el('div',{},'');
+  function showDefault(){
+    const c=state.categories?.[category.value];
+    defaultPreview.replaceChildren(c?.image ? el('img',{src:c.image,width:70,alt:'Category image'}) : el('p',{class:'muted'},'No category image; generic placeholder used.'));
+  }
+  category.addEventListener('change',showDefault);
+  showDefault();
+  const uploadForm=form('Upload Images',async(_,node)=>{
+    if(!entries.length)throw Error('Choose image files first.');
+    const categoryId=category.value;
+    const keys=entries.map(e=>imageName(e.name.value));
+    if(keys.some(k=>!k)||new Set(keys).size!==keys.length)throw Error('Use distinct product names in this batch.');
+    const existing=list(state.imageLibrary).some(e=>e.category===categoryId&&keys.includes(imageName(e.name)));
+    if(existing&&!confirm('Replace matching library entries? Manual product images will not change.'))return;
+    busy=true; category.disabled=true; files.disabled=true;entries.forEach(e=>e.name.disabled=true);
+    dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
+    try{
+      for(const [i,e] of entries.entries()){
+        progress.textContent='Uploading '+(i+1)+' of '+entries.length;
+        e.url ||= await upload(e.file);
+      }
+      await api('imageLibrary',{entries:entries.map(e=>({category:categoryId,name:e.name.value,url:e.url}))});
+      dialog.close();await refresh();notice('Images saved. Matching products update automatically.');
+    }finally{busy=false;category.disabled=false;files.disabled=false;entries.forEach(e=>e.name.disabled=false);dialog.querySelectorAll('button').forEach(b=>b.disabled=false);}
+  },field('Choose image files',files),rows,progress);
+  dialog.append(el('h2',{},'Image Library'),field('Category',category),
+    el('p',{class:'muted'},'Choose one category per batch. Rename files to match product names. Weight and size are ignored.'),
+    uploadForm,el('h3',{},'Default Category Image'),defaultPreview,
+    field('Choose default image',defaultFile),
+    button('Save Category Image',run(async()=>{
+      const file=defaultFile.files[0];if(!file)throw Error('Choose an image first.');
+      const categoryId=category.value;
+      await api('categoryImage',{category:categoryId,url:await upload(file)});
+      dialog.close();await refresh();notice('Category image saved.');
+    })),
+    button('Remove Category Image',run(async()=>{
+      await api('categoryImage',{category:category.value,url:''});
+      dialog.close();await refresh();notice('Category image removed.');
+    })),
+    el('p',{class:'muted'},list(state.imageLibrary).length+' registered images. Existing manual product images are also reused.'),
+    button('Close',()=>{if(!busy)dialog.close();}));
+  dialog.addEventListener('close',()=>dialog.remove());
+  document.body.append(dialog);dialog.showModal();
+}
 function productActions() {
   const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
   const editor = el('section', { class:'panel stack', hidden:!addingProduct }, el('h2', {}, 'Add new item'),
@@ -524,7 +598,7 @@ function productActions() {
   return [el('div', { class:'product-actions' },
     el('button', { type:'button', class:'secondary product-action', 'aria-expanded':String(addingProduct), onclick:e => { addingProduct = editor.hidden; editor.hidden = !addingProduct; e.currentTarget.setAttribute('aria-expanded',String(addingProduct)); } }, ownerIcon('plus'), 'Add'),
     importButton,
-    el('button',{type:'button',class:'secondary product-action',title:'Download CSV','aria-label':'Download CSV',onclick:exportCatalog},ownerIcon('download'),'Download'),picker), editor];
+    el('button',{type:'button',class:'secondary product-action',title:'Download CSV','aria-label':'Download CSV',onclick:exportCatalog},ownerIcon('download'),'Download'),picker), button('Image Library',openImageLibrary), editor];
 }
 function exportCatalog() {
   download('sunny-products.csv',csv([
@@ -574,7 +648,7 @@ function ownerProductCards() {
     menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},
       el('input',{type:'checkbox','aria-label':'Select '+p.name,disabled:!!p.deleted,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
-      p.images?.[0]?el('img',{class:'catalog-thumb',src:p.images[0],alt:'',loading:'lazy'}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
+      (p.displayImages?.[0] || p.images?.[0])?el('img',{class:'catalog-thumb',src:p.displayImages?.[0] || p.images[0],alt:'',loading:'lazy',onerror:e=>{const img=e.currentTarget;if(p.categoryImage&&img.getAttribute('src')!==p.categoryImage){img.src=p.categoryImage;}else img.replaceWith(el('span',{class:'catalog-thumb'},ownerIcon('products')));}}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
       el('div',{class:'catalog-info'},el('strong',{},titleCase(p.name)),el('small',{},[label,Number.isFinite(price)?(options.length>1?'From ':'')+money(price):''].filter(Boolean).join(' · '))),
       button('Edit',()=>{editor.open=!editor.open;}),menu),editor);
   });

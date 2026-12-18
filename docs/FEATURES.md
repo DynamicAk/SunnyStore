@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-18 | Baseline: main commit `e7c122bd105e`.
+Last reviewed: 2026-12-18 | Updated for smart image management.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -42,6 +42,9 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | --- | --- |
 | Signed Cloudinary uploads; manual image selection/replacement; up to three product images | public/js/staff.js, netlify/functions/api.mjs, server/store.js |
 | WebP compression with 800px resize and target file size of 100 KB; Cloudinary URL validation | public/js/staff.js, server/store.js |
+| Owner Image Library: bulk upload up to 30 named images per category, editable filename suggestions, reuse existing images, manual product override, and configurable category defaults | public/js/staff.js, public/js/images.js, server/image-manager.js, server/store.js, netlify/functions/api.mjs |
+| Automatic exact normalized-name matching within category, ignores explicit pack sizes; applies to existing/new/CSV products without copying image URLs into manual fields | server/image-manager.js, server/store.js |
+| Product display priority: manual, registered library, existing matching product, category default, generic placeholder; failed image loads fall back on customer and owner catalogue | public/js/shop.js, public/js/staff.js, server/image-manager.js |
 | Firebase Authentication and Realtime Database persistence; product image URL references | public/js/core.js, server/firebase-store.js, server/store.js |
 | API access controls, database rules, server validation, transaction writes and order submission idempotency | netlify/functions/api.mjs, firebase/database.rules.json, server/store.js |
 | Targeted profile/favourite writes, shared request handling, change-marker refresh and periodic fallback | netlify/functions/api.mjs, public/js/core.js, public/js/shop.js, public/js/staff.js |
@@ -60,7 +63,7 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 - Order UI exposes three owner decisions. Older status/revision/cancellation paths still exist in backend code; do not present them as current owner actions.
 - Customer-facing privacy/deletion request menu entries are removed; owner deletion-processing code and backend routes still exist. Retain or change deliberately, not by assumption.
 - Global owner search across all unloaded product pages is not complete. Rate limiting is optional and requires configuration; production activation is not established by this review.
-- Smart automatic image assignment/reuse and default category images are approved planned features, not yet implemented. Automatic Cloudinary cleanup is not implemented.
+- Smart image matching is implemented in code; production Cloudinary upload and browser verification remain pending. Existing product images are indexed in memory on catalogue/dashboard reads; library references are persisted in Firebase and no manual Cloudinary folder creation is needed. Matching is intentionally exact, not fuzzy. Category defaults require one owner-selected image per category; otherwise a generic placeholder is shown. Automatic Cloudinary cleanup is not implemented.
 - Paid-service quotas, deployed behavior and test results require separate verification.
 
 ## Maintenance

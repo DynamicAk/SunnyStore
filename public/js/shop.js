@@ -363,8 +363,13 @@ function productFavourite(product) {
   return favourite;
 }
 function productImage(product, src, lazy = true) {
-  return src ? el('img', { class: 'product-image', src, alt: titleCase(product.name), loading: lazy ? 'lazy' : 'eager' })
-    : el('div', { class: 'product-image fallback', 'aria-hidden': 'true' }, product.name.slice(0, 1).toUpperCase());
+  const fallback = () => el('div',{class:'product-image fallback','aria-hidden':'true'},'🛒');
+  if (!src) return fallback();
+  return el('img', {class:'product-image',src,alt:titleCase(product.name),loading:lazy?'lazy':'eager',
+    onerror:e=>{const img=e.currentTarget;
+      if(product.categoryImage&&img.getAttribute('src')!==product.categoryImage) img.src=product.categoryImage;
+      else img.replaceWith(fallback());
+    }});
 }
 function productCard(product) {
   const imageLink = el('button', { type: 'button', class: 'product-image-link', 'aria-label': 'View details for ' + titleCase(product.name), onclick: () => openProduct(product) }, productImage(product, product.images?.[0]));
@@ -383,7 +388,7 @@ function productView() {
   const thumbs = images.length > 1 ? el('div', { class: 'detail-thumbnails', 'aria-label': 'Product images' },
     images.map((src, index) => el('button', { type: 'button', class: 'detail-thumb', 'aria-label': 'View image ' + (index + 1), 'aria-pressed': String(index === detailImageIndex), onclick: () => {
       detailImageIndex = index;
-      hero.querySelector('.product-image').src = src;
+      hero.querySelector('.product-image').replaceWith(productImage(product,src,false));
       thumbs.querySelectorAll('button').forEach((node, i) => node.setAttribute('aria-pressed', String(i === index)));
     } }, productImage(product, src)))) : null;
   return [

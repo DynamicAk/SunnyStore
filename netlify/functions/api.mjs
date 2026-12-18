@@ -68,10 +68,10 @@ export default async (request, context) => {
     if (request.method === 'GET' && action === 'catalog') {
       // Netlify supplies the client IP via its trusted function context.
       await limit(db, context?.ip ? 'ip:' + context.ip : null, action, request.method);
-      const parts = ['products', 'categories', 'shopSettings'];
+      const parts = ['products', 'categories', 'shopSettings', 'imageLibrary'];
       const values = await Promise.all(parts.map((p) => db.child(p).get()));
       return json(
-        catalog(Object.fromEntries(parts.map((p, i) => [p, values[i].val()]))),
+        catalog(Object.fromEntries(parts.map((p, i) => [p, values[i].val()])), env.CLOUDINARY_CLOUD_NAME),
         200,
         'public, max-age=20',
       );
@@ -145,8 +145,8 @@ export default async (request, context) => {
         // idempotency keys, revisions, or other unrelated store data.
         const full = url.searchParams.get('full') === '1';
         const parts = ['categories', 'dailyAnalytics', 'shopSettings'];
-        if (full) parts.push('orders', 'customers', 'products', 'inventory', 'inventoryTransactions');
-        else if (url.searchParams.get('products') === '1') parts.push('products');
+        if (full) parts.push('orders', 'customers', 'products', 'inventory', 'inventoryTransactions', 'imageLibrary');
+        else if (url.searchParams.get('products') === '1') parts.push('products', 'imageLibrary');
         if (role === 'owner') parts.push('deletionRequests');
         const snapshots = await Promise.all(parts.map(part => db.child(part).get()));
         const data = Object.fromEntries(parts.map((part, i) => [part, snapshots[i].val()]));
@@ -164,7 +164,7 @@ export default async (request, context) => {
             data.products = (await db.child('products').get()).val();
         }
         stage = 'dashboard-render';
-        return json(dashboard(data, identity));
+        return json(dashboard(data, identity, env.CLOUDINARY_CLOUD_NAME));
       }
       if (action === 'backup') {
         requireThat(
