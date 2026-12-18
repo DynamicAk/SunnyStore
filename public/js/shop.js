@@ -77,7 +77,7 @@ async function refreshAccount() {
 function loadAccountView() {
   void refreshAccount().then(refreshViewSafely).catch(() => {
     if (!account && (page === 'orders' || page === 'profile' || (page === 'shop' && onlyFavourites)))
-      notice('Could not load your account. Please reconnect and try again.');
+      notice('Could not load your account. Please reconnect and try again.','error');
   });
 }
 function openAccountView(view) {
@@ -121,7 +121,7 @@ function toggleFavourite(id) {
         saved = desired;
       }
     } catch {
-      notice('Could not save favourite. Please try again.');
+      notice('Could not save favourite. Please try again.','error');
     } finally {
       pendingFavourites.delete(id);
       paintFavourite(id);
@@ -147,7 +147,7 @@ async function loadCatalog() {
   if (filtered.length !== cart.length) {
     cart = filtered;
     saveCart();
-    notice('Unavailable items were removed from your cart.');
+    notice('Unavailable items were removed from your cart.','warning');
   }
 }
 function looseStep() {
@@ -367,8 +367,7 @@ function productImage(product, src, lazy = true) {
   if (!src) return fallback();
   return el('img', {class:'product-image',src,alt:titleCase(product.name),loading:lazy?'lazy':'eager',
     onerror:e=>{const img=e.currentTarget;
-      if(product.categoryImage&&img.getAttribute('src')!==product.categoryImage) img.src=product.categoryImage;
-      else img.replaceWith(fallback());
+      img.replaceWith(fallback());
     }});
 }
 function productCard(product) {
@@ -492,10 +491,10 @@ function shop() {
     speech.onend = reset;
     speech.onerror = () => {
       reset();
-      notice('Voice search unavailable. Try typing your search.');
+      notice('Voice search unavailable. Try typing your search.','warning');
     };
     try { speech.start(); }
-    catch { reset(); notice('Voice search unavailable. Try typing your search.'); }
+    catch { reset(); notice('Voice search unavailable. Try typing your search.','warning'); }
   }, 'secondary voice-button') : null;
   if (voice) voice.setAttribute('aria-pressed', 'false');
   const searchBar = el('div', { class: 'search header-search' }, search, voice);
@@ -683,7 +682,7 @@ function checkout() {
         });
         cart = [];
         saveCart();
-        notice('Order placed. Reference ' + result.id.slice(0, 8) + '.');
+        notice('Order placed. Reference ' + result.id.slice(0, 8) + '.','success');
         try {
           await refreshAccount();
         } finally {
@@ -1044,7 +1043,7 @@ loading = true;
 render();
 if (page === 'shop') loadAccountView();
 void refreshCatalog()
-  .catch(() => notice('Showing saved groceries. Reconnect for current prices and checkout.'))
+  .catch(() => notice('Showing saved groceries. Reconnect for current prices and checkout.','warning'))
   .finally(() => {
     loading = false;
     refreshViewSafely();

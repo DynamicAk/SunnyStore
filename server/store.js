@@ -1,4 +1,4 @@
-import { imageName, matchKey, imageResolver, safeImage } from './image-manager.js';
+import { imageName, matchKey, imageResolver, safeImage, imageAvailable } from './image-manager.js';
 export class StoreError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -99,14 +99,13 @@ export function catalog(db, cloud) {
   };
   const categories = items(withOther(db.categories))
     .filter((c) => c.enabled)
-    .sort((a, b) => a.position - b.position);
+    .sort((a, b) => a.position - b.position).map(({image,...category})=>category);
   const enabled = new Set(categories.map((c) => c.id));
   const products = items(db.products)
     .filter((p) => p.enabled && !p.deleted && enabled.has(p.category))
     .map((p) => { const resolved = resolveImage(p); return {
       ...selected(p, ['id', 'name', 'category', 'keywords', 'description']),
       images: resolved.images,
-      categoryImage: resolved.categoryImage,
       variants: items(p.variants)
         .filter((v) => v.enabled)
         .map((v) => selected(v, ['id', 'label', 'type', 'price', 'offer', 'min'])),
@@ -141,13 +140,13 @@ export function dashboard(db, identity, cloud) {
     const resolveImage = imageResolver(db, cloud);
     data.products = Object.fromEntries(Object.entries(data.products).map(([id,p]) => {
       const resolved = resolveImage(p);
-      return [id, {...p, displayImages: resolved.images, imageSource: resolved.source, categoryImage: resolved.categoryImage}];
+      return [id, {...p, displayImages: resolved.images, imageSource: resolved.source}];
     }));
   }
   return {
     role,
     ...data,
-    categories: withOther(db.categories),
+    categories: Object.fromEntries(Object.entries(withOther(db.categories)).map(([id,{image,...category}])=>[id,category])),
     ...(role === 'owner' ? selected(db, ['deletionRequests']) : {}),
   };
 }
@@ -207,7 +206,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion', 'saveProfile'].includes(action);
   const owner = ['settings', 'processDeletion', 'restore'].includes(action);
   requireThat(customer ? role === 'customer' : owner ? role === 'owner' : staff(role), 'Access denied', 403);
-  if (role === 'owner' && ['category','categoryImage','imageLibrary','product','importProducts','importCsv'].includes(action)) db.categories = withOther(db.categories);
+  if (role === 'owner' && ['category','imageLibrary','product','importProducts','importCsv'].includes(action)) db.categories = withOther(db.categories);
   let record,
     customerNotice,
     result = { ok: true };
@@ -326,7 +325,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       db.shopSettings.rounding = input.rounding;
     }
     if (input.logo !== undefined) {
-      requireThat(input.logo === '' || safeImage(input.logo, cloud), 'Invalid logo URL');
+      requireThat(input.logo === '' || (safeImage(input.logo, cloud) && imageAvailable(db,input.logo)), 'Invalid logo URL');
       db.shopSettings.logo = input.logo;
     }
   } else if (action === 'category') {
@@ -354,16 +353,12 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       requireThat(!items(db.categories).some(c => c.id !== record && categoryName(c.name) === categoryName(name)), 'Category already exists', 409);
       db.categories[record] = { ...previous, id: record, name, position, enabled: input.enabled === undefined ? (previous?.enabled ?? true) : input.enabled === true };
     }
-  } else if (action === 'categoryImage') {
-    requireThat(key(input.category) && db.categories[input.category], 'Unknown category');
-    requireThat(input.url === '' || safeImage(input.url, cloud), 'Invalid category image');
-    db.categories[input.category].image = input.url;
   } else if (action === 'imageLibrary') {
     requireThat(Array.isArray(input.entries) && input.entries.length > 0 && input.entries.length <= 30, 'Choose one to thirty images');
     const seen = new Set();
     for (const [index, entry] of input.entries.entries()) {
       const name = clean(entry?.name, 100), category = entry?.category;
-      requireThat(name && imageName(name) && key(category) && db.categories[category] && safeImage(entry?.url, cloud), 'Invalid library image');
+      requireThat(name && imageName(name) && key(category) && db.categories[category] && safeImage(entry?.url, cloud) && imageAvailable(db,entry.url), 'Invalid library image');
       const normalized = matchKey(category, name);
       requireThat(!seen.has(normalized), 'Duplicate image name in this batch');
       seen.add(normalized);
@@ -384,7 +379,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     );
     const images = input.images ?? db.products[record]?.images ?? [];
     requireThat(
-      Array.isArray(images) && images.length <= 3 && images.every((url) => safeImage(url, cloud)),
+      Array.isArray(images) && images.length <= 3 && images.every((url) => safeImage(url, cloud) && imageAvailable(db,url)),
       'Use up to three Cloudinary images',
     );
     const variants = {};
@@ -452,7 +447,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       if (!validText(r.name, 100) || !validText(r.size, 70) || !category || existing ||
           !['loose', 'packaged'].includes(type) || !integer(price, 1) ||
           (offer !== null && !integer(offer, 1, price)) || !integer(min, 1, 1000000) ||
-          description.length > 1500 || (image && !safeImage(image, cloud)) ||
+          description.length > 1500 || (image && (!safeImage(image, cloud) || !imageAvailable(db,image))) ||
           (type === 'loose' && !['1 kg', '1kg', 'kg', 'loose'].includes(normalize(label))) ||
           (group && (group.variants.length >= 20 || group.variants.some(v => normalize(v.label) === normalize(label) && v.type === type) ||
             (description && group.description && description !== group.description) ||
@@ -514,6 +509,12 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       'Invalid Sunny Store backup',
     );
     requireThat(input.confirm === 'RESTORE', 'Enter RESTORE to confirm');
+    const restoredImages = [
+      backup.state.shopSettings?.logo,
+      ...items(backup.state.products).flatMap(p=>Object.values(p?.images||{})),
+      ...items(backup.state.imageLibrary).map(e=>e?.url),
+    ];
+    requireThat(restoredImages.every(url=>imageAvailable(db,url)), 'Backup references a deleted or pending-deletion image', 409);
     for (const field of fields.filter((f) => f !== 'userRoles')) {
       requireThat(
         backup.state[field] === undefined || Object.getPrototypeOf(backup.state[field]) === Object.prototype,

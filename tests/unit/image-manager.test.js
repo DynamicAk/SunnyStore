@@ -32,14 +32,14 @@ describe('smart images',()=>{
     f.apply('productState',{id:'one',mode:'delete'});
     assert.deepEqual(f.resolved('two'),[url('surf')]);
   });
-  it('prefers manual images, then registered library, then category, then generic',()=>{
+  it('prefers manual images, then registered library, then generic (legacy category defaults ignored)',()=>{
     const f=fixture();
     f.product('one','Ariel',[url('manual')]); f.product('two','Ariel 1kg'); f.product('three','Tide'); f.product('four','Tide',[],'other');
-    f.apply('categoryImage',{category:'det',url:url('category')});
+    f.db.categories.det.image=url('category');
     f.apply('imageLibrary',{entries:[{name:'Ariel',category:'det',url:url('library')}]});
     assert.deepEqual(f.resolved('one'),[url('manual')]);
     assert.deepEqual(f.resolved('two'),[url('library')]);
-    assert.deepEqual(f.resolved('three'),[url('category')]);
+    assert.deepEqual(f.resolved('three'),[]);
     assert.deepEqual(f.resolved('four'),[]);
     const data=dashboard(f.db,owner,cloud);
     assert.deepEqual(data.products.two.images,[]);
@@ -48,7 +48,7 @@ describe('smart images',()=>{
     assert.equal(catalog(f.db,cloud).imageLibrary,undefined);
     assert.equal(dashboard(f.db,customer,cloud).imageLibrary,undefined);
     f.apply('category',{id:'det',name:'Laundry'});
-    assert.deepEqual(f.resolved('three'),[url('category')]);
+    assert.deepEqual(f.resolved('three'),[]);
     f.product('two','Ariel 1kg',[url('override')]);
     f.apply('imageLibrary',{entries:[{name:'Ariel',category:'det',url:url('new')}]});
     assert.deepEqual(f.resolved('two'),[url('override')]);
@@ -65,7 +65,7 @@ describe('smart images',()=>{
     const f=fixture();
     assert.throws(()=>f.apply('imageLibrary',{entries:[{name:'Ariel',category:'det',url:url('a')}]},customer),/Access denied/);
     assert.throws(()=>f.apply('imageLibrary',{entries:[{name:'Ariel',category:'det',url:'https://example.com/a.webp'}]}),/Invalid library image/);
-    assert.throws(()=>f.apply('categoryImage',{category:'det',url:'https://res.cloudinary.com/wrong/image/upload/a.webp'}),/Invalid category image/);
+    assert.throws(()=>f.apply('categoryImage',{category:'det',url:'https://res.cloudinary.com/wrong/image/upload/a.webp'}),/Order not found|Unknown operation/);
     assert.deepEqual(imageResolver({products:{},imageLibrary:{}},cloud)({name:'X',category:'det'}).images,[]);
   });
 });

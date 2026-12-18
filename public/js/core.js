@@ -35,20 +35,36 @@ export const orderTime = (t) =>
   }).format(t);
 export const checked = (name, value) => el('input', { type: 'checkbox', name, checked: value });
 export const values = (form) => Object.fromEntries(new FormData(form));
-let noticeTimer, noticeFadeTimer;
-export function notice(message) {
-  const node = document.querySelector('#notice');
-  if (!node) return;
-  clearTimeout(noticeTimer);
-  clearTimeout(noticeFadeTimer);
-  node.classList.remove('notice-fading');
-  node.textContent = message || '';
-  if (!message) return;
-  noticeFadeTimer = setTimeout(() => node.classList.add('notice-fading'), 2750);
-  noticeTimer = setTimeout(() => {
-    node.textContent = '';
-    node.classList.remove('notice-fading');
-  }, 3000);
+const noticeTimers=new Map();
+let noticeHost;
+export function notice(message,kind='info') {
+  const node=noticeHost ||= document.querySelector('#notice');
+  if(!node)return;
+  // Move into the current modal when necessary, so notifications are not
+  // hidden behind its top layer. Return to the document for ordinary pages.
+  const modal=[...document.querySelectorAll('dialog[open]')].at(-1);
+  const parent=modal||document.body;
+  if(node.parentElement!==parent)parent.append(node);
+  // A manual top-layer popover prevents clipping in scrolling modal dialogs.
+  // Browsers without the API still use the fixed-position overlay.
+  const show=()=>{
+    if(typeof node.showPopover!=='function')return;
+    node.setAttribute('popover','manual');
+    try{if(!node.matches(':popover-open'))node.showPopover();}catch{node.removeAttribute('popover');}
+  };
+  const remove=toast=>{
+    clearTimeout(noticeTimers.get(toast));noticeTimers.delete(toast);toast.remove();
+    if(!noticeTimers.size&&typeof node.hidePopover==='function'&&node.matches(':popover-open'))node.hidePopover();
+  };
+  if(!message){for(const toast of [...noticeTimers.keys()])remove(toast);return;}
+  const type=['success','error','warning','info'].includes(kind)?kind:'info';
+  const toast=el('div',{class:'notice-toast notice-'+type},
+    el('span',{class:'notice-symbol','aria-hidden':'true'},({success:'✓',error:'!',warning:'!',info:'i'})[type]),
+    el('span',{class:'notice-message'},String(message)),
+    el('button',{type:'button',class:'notice-close','aria-label':'Dismiss notification',onclick:()=>remove(toast)},'×'));
+  while(noticeTimers.size>=3)remove(noticeTimers.keys().next().value);
+  node.append(toast);noticeTimers.set(toast,setTimeout(()=>remove(toast),4000));show();
+  if(modal)modal.addEventListener('close',()=>{if(node.parentElement===modal){document.body.append(node);if(noticeTimers.size)show();}},{once:true});
 }
 export function run(callback) {
   return async (event) => {
@@ -59,7 +75,7 @@ export function run(callback) {
     try {
       await callback(event);
     } catch (error) {
-      notice(error.message);
+      notice(error.message,'error');
     } finally {
       if (lock) button.disabled = false;
     }

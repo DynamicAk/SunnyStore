@@ -20,7 +20,7 @@ import {
   readLocal,
 } from './core.js';
 import { createMatcher, voiceSearchLanguage } from './search.js';
-import { imageName, fileImageName } from './images.js';
+import { imageName, fileImageName, imagePublicId } from './images.js';
 const root = document.querySelector('#app'),
   ownerPage = true;
 let unsubscribe;
@@ -54,15 +54,15 @@ function ownerHeaderSearch() {
   if (!Speech) return el('div',{class:'search header-search'},field);
   const voice = button('🎙', () => {
     if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; reset(); return; }
-    if (!navigator.onLine) { notice('Reconnect to use voice search.'); return; }
+    if (!navigator.onLine) { notice('Reconnect to use voice search.','warning'); return; }
     try {
       const speech = new Speech(); activeOwnerSpeech = speech; speech.lang = voiceSearchLanguage(navigator.language);
       speech.onstart = () => { voice.classList.add('listening'); voice.textContent = '●'; voice.setAttribute('aria-label','Listening…'); voice.setAttribute('aria-pressed','true'); };
       speech.onresult = e => { if (activeOwnerSpeech !== speech) return; if (!field.isConnected) return; field.value = e.results[0][0].transcript; updateSearch(); };
-      speech.onerror = e => { if (activeOwnerSpeech !== speech) return; if (e.error !== 'aborted') notice('Voice search unavailable. Try typing your search.'); activeOwnerSpeech = undefined; reset(); };
+      speech.onerror = e => { if (activeOwnerSpeech !== speech) return; if (e.error !== 'aborted') notice('Voice search unavailable. Try typing your search.','warning'); activeOwnerSpeech = undefined; reset(); };
       speech.onend = () => { if (activeOwnerSpeech === speech) activeOwnerSpeech = undefined; reset(); };
       speech.start();
-    } catch { activeOwnerSpeech = undefined; reset(); notice('Voice search unavailable. Try typing your search.'); }
+    } catch { activeOwnerSpeech = undefined; reset(); notice('Voice search unavailable. Try typing your search.','warning'); }
   }, 'secondary voice-button');
   function reset() { voice.classList.remove('listening'); voice.textContent = '🎙'; voice.setAttribute('aria-label','Voice search'); voice.setAttribute('aria-pressed','false'); }
   reset();
@@ -72,7 +72,7 @@ function goTab(name, openEditor = false) {
   addingProduct = name === 'Products' && openEditor === true;
   selectedProducts.clear();
   tab = name; viewGeneration++; render(); window.scrollTo(0,0);
-  if (['Orders','Products','Customers','Owner'].includes(name)) void refresh().catch(e => notice(e.message));
+  if (['Orders','Products','Customers','Owner'].includes(name)) void refresh().catch(e => notice(e.message,'error'));
 }
 let state,
   session,
@@ -123,7 +123,7 @@ async function refresh(renderNow = true) {
 }
 async function save(action, data, message = 'Saved.') {
   await api(action, data);
-  notice(message);
+  notice(message,'success');
   await refresh();
 }
 function updateCounts() {
@@ -531,14 +531,6 @@ function openImageLibrary() {
     entries=[...files.files].map(file=>({file,name:input('imageName',fileImageName(file.name),{required:true,maxlength:100}),url:''}));
     rows.replaceChildren(...entries.map(e=>field(e.file.name,e.name)));
   });
-  const defaultFile=input('categoryImageFile','',{type:'file',accept:'image/*'});
-  const defaultPreview=el('div',{},'');
-  function showDefault(){
-    const c=state.categories?.[category.value];
-    defaultPreview.replaceChildren(c?.image ? el('img',{src:c.image,width:70,alt:'Category image'}) : el('p',{class:'muted'},'No category image; generic placeholder used.'));
-  }
-  category.addEventListener('change',showDefault);
-  showDefault();
   const uploadForm=form('Upload Images',async(_,node)=>{
     if(!entries.length)throw Error('Choose image files first.');
     const categoryId=category.value;
@@ -554,27 +546,88 @@ function openImageLibrary() {
         e.url ||= await upload(e.file);
       }
       await api('imageLibrary',{entries:entries.map(e=>({category:categoryId,name:e.name.value,url:e.url}))});
-      dialog.close();await refresh();notice('Images saved. Matching products update automatically.');
+      dialog.close();await refresh();notice('Images saved. Matching products update automatically.','success');
     }finally{busy=false;category.disabled=false;files.disabled=false;entries.forEach(e=>e.name.disabled=false);dialog.querySelectorAll('button').forEach(b=>b.disabled=false);}
   },field('Choose image files',files),rows,progress);
-  dialog.append(el('h2',{},'Image Library'),field('Category',category),
-    el('p',{class:'muted'},'Choose one category per batch. Rename files to match product names. Weight and size are ignored.'),
-    uploadForm,el('h3',{},'Default Category Image'),defaultPreview,
-    field('Choose default image',defaultFile),
-    button('Save Category Image',run(async()=>{
-      const file=defaultFile.files[0];if(!file)throw Error('Choose an image first.');
-      const categoryId=category.value;
-      await api('categoryImage',{category:categoryId,url:await upload(file)});
-      dialog.close();await refresh();notice('Category image saved.');
-    })),
-    button('Remove Category Image',run(async()=>{
-      await api('categoryImage',{category:category.value,url:''});
-      dialog.close();await refresh();notice('Category image removed.');
-    })),
-    el('p',{class:'muted'},list(state.imageLibrary).length+' registered images. Existing manual product images are also reused.'),
+  // Registered/manual assets are immediately visible; the paged Cloudinary
+  // listing also finds previously uploaded, now-unreferenced images.
+  const known = new Map(), selected = new Set();
+  const assetId = url => imagePublicId(url) || url;
+  function remember(url,name,inUse=false,publicId=imagePublicId(url)){
+    if(!url)return;
+    const id=assetId(url), previous=known.get(id);
+    const names=new Set(previous?.names||[]);if(name)names.add(name);
+    known.set(id,{id,url:previous?.url||url,publicId:publicId||previous?.publicId,names:[...names],inUse:inUse||previous?.inUse||false});
+  }
+  list(state.imageLibrary).forEach(e=>remember(e.url,e.name));
+  list(state.products).forEach(p=>[...(p.images||[]),...(p.displayImages||[])].forEach(url=>remember(url,p.name,true)));
+  if(state.shopSettings?.logo)remember(state.shopSettings.logo,'Store Logo',true);
+  const search=input('imageSearch','',{type:'search',placeholder:'Search Images',autocomplete:'off','aria-label':'Search Images'});
+  const gallery=el('div',{class:'image-library-grid'}), selection=el('p',{class:'muted','aria-live':'polite'});
+  const listStatus=el('p',{class:'muted','aria-live':'polite'});
+  let cursor='', loaded=false, loading=false;
+  const loadMore=button('Load More Images',run(async()=>loadImages()));
+  const remove=button('Delete Selected',run(async()=>{
+    const ids=[...selected];if(!ids.length||loading)return;
+    if(!confirm('Permanently delete '+ids.length+' unused Cloudinary image(s)? This cannot be undone.'))return;
+    busy=true;renderGallery();dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
+    try{
+      const result=await api('deleteImages',{publicIds:ids,confirm:'DELETE'});
+      for(const id of result.deleted){for(const [key,value] of known)if(value.publicId===id)known.delete(key);}
+      for(const id of result.blocked){for(const value of known.values())if(value.publicId===id)value.inUse=true;}
+      selected.clear();
+      notice(result.deleted.length+' deleted · '+result.blocked.length+' protected · '+result.failed.length+' failed',result.failed.length?'warning':'success');
+      await refresh(false);
+    }finally{busy=false;dialog.querySelectorAll('button').forEach(b=>b.disabled=false);setTimeout(renderGallery,0);}
+  }), 'danger');
+  const visibleImages=()=>{
+    const query=imageName(search.value);
+    return [...known.values()].filter(a=>!query||imageName((a.names.join(' ')||'Unassigned Image')+' '+(a.publicId||'')).includes(query));
+  };
+  const selectUnused=button('Select Unused',()=>{
+    if(selected.size){selected.clear();}
+    else for(const a of visibleImages())if(a.publicId&&!a.inUse&&selected.size<20)selected.add(a.publicId);
+    renderGallery();
+  });
+  function renderGallery(){
+    const images=visibleImages();
+    gallery.replaceChildren(...images.map(a=>{
+      const name=a.names.join(', ')||'Unassigned Image';
+      const checkbox=el('input',{type:'checkbox',checked:selected.has(a.publicId),disabled:busy||a.inUse||!a.publicId,
+        'aria-label':'Select '+name,onchange:e=>{
+          if(e.target.checked&&selected.size>=20){e.target.checked=false;notice('Select up to 20 images.','warning');return;}
+          e.target.checked?selected.add(a.publicId):selected.delete(a.publicId);renderGallery();
+        }});
+      return el('label',{class:'image-library-item'},el('img',{src:a.url,alt:name,loading:'lazy'}),el('span',{class:'image-library-name'},name),
+        el('span',{class:'row'},checkbox,el('small',{class:'muted'},a.inUse?'In Use':a.publicId?'Unused':'Protected')));
+    }));
+    if(!images.length)gallery.append(el('p',{class:'muted'},'No matching images.'));
+    selection.textContent=selected.size+' Selected';
+    selectUnused.textContent=selected.size?'Clear Selection':'Select Unused';
+    selectUnused.disabled=busy||loading||(!selected.size&&!images.some(a=>a.publicId&&!a.inUse));
+    remove.disabled=busy||loading||!selected.size;
+    loadMore.hidden=loaded&&!cursor;loadMore.disabled=busy||loading;
+  }
+  async function loadImages(){
+    if(loading||busy)return;
+    loading=true;renderGallery();listStatus.textContent='Loading images…';
+    try{
+      const result=await api('imageAssets'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+      result.assets.forEach(a=>remember(a.url,'',false,a.publicId));
+      loaded=true;cursor=result.next||'';listStatus.textContent='';
+    }catch{listStatus.textContent='Cloudinary listing unavailable. Saved product images are still shown.';}
+    finally{loading=false;renderGallery();}
+  }
+  search.addEventListener('input',renderGallery);
+  renderGallery();
+  dialog.append(el('div',{class:'row between'},el('h2',{},'Image Library'),button('×',()=>{if(!busy)dialog.close();})),
+    el('details',{class:'stack'},el('summary',{},'Upload Images'),field('Category',category),
+      el('p',{class:'muted'},'Choose one category per batch. Names must match products; sizes are ignored.'),uploadForm),
+    search,listStatus,gallery,loadMore,
+    el('div',{class:'row between'},selection,selectUnused,remove),
     button('Close',()=>{if(!busy)dialog.close();}));
   dialog.addEventListener('close',()=>dialog.remove());
-  document.body.append(dialog);dialog.showModal();
+  document.body.append(dialog);dialog.showModal();void loadImages();
 }
 function productActions() {
   const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
@@ -592,7 +645,7 @@ function productActions() {
       const result = await api('importProducts', { rows });
       await refresh();
       window.scrollTo(0,0);
-      notice(result.discarded + ' rows discarded');
+      notice(result.discarded + ' rows discarded',result.discarded?'warning':'success');
     } finally { importButton.disabled = false; }
   }));
   return [el('div', { class:'product-actions' },
@@ -622,7 +675,7 @@ function openBulkPrices(products) {
     const changes=fields.filter(x=>paise(x.control.value)!==x.v.price).map(x=>({product:x.p.id,variant:x.v.id,price:paise(x.control.value)}));
     if(!changes.length){dialog.close();return;}
     if(!confirm('Update '+changes.length+' prices? Offers above the new price will be removed.'))return;
-    await api('bulk',{changes});selectedProducts.clear();dialog.close();await refresh();notice('Prices updated.');
+    await api('bulk',{changes});selectedProducts.clear();dialog.close();await refresh();notice('Prices updated.','success');
   },...fields.map(x=>field(titleCase(x.p.name)+' · '+x.v.label,x.control))),button('Cancel',()=>dialog.close()));
   dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
 }
@@ -648,7 +701,7 @@ function ownerProductCards() {
     menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},
       el('input',{type:'checkbox','aria-label':'Select '+p.name,disabled:!!p.deleted,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
-      (p.displayImages?.[0] || p.images?.[0])?el('img',{class:'catalog-thumb',src:p.displayImages?.[0] || p.images[0],alt:'',loading:'lazy',onerror:e=>{const img=e.currentTarget;if(p.categoryImage&&img.getAttribute('src')!==p.categoryImage){img.src=p.categoryImage;}else img.replaceWith(el('span',{class:'catalog-thumb'},ownerIcon('products')));}}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
+      (p.displayImages?.[0] || p.images?.[0])?el('img',{class:'catalog-thumb',src:p.displayImages?.[0] || p.images[0],alt:'',loading:'lazy',onerror:e=>{const img=e.currentTarget;img.replaceWith(el('span',{class:'catalog-thumb'},ownerIcon('products')));}}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
       el('div',{class:'catalog-info'},el('strong',{},titleCase(p.name)),el('small',{},[label,Number.isFinite(price)?(options.length>1?'From ':'')+money(price):''].filter(Boolean).join(' · '))),
       button('Edit',()=>{editor.open=!editor.open;}),menu),editor);
   });
@@ -820,8 +873,8 @@ function analytics() {
       },
     });
   }
-  period.addEventListener('change', () => void show().catch((e) => notice(e.message)));
-  setTimeout(() => void show().catch((e) => notice(e.message)), 0);
+  period.addEventListener('change', () => void show().catch((e) => notice(e.message,'error')));
+  setTimeout(() => void show().catch((e) => notice(e.message,'error')), 0);
   return [panel('Completed order value', field('Period', period), stats, canvas)];
 }
 function settings() {
@@ -1150,7 +1203,7 @@ async function start() {
     else signIn();
   } catch (error) {
     if (!navigator.onLine) { showOwnerOffline(); return; }
-    notice(error.message);
+    notice(error.message,'error');
     if (session) signIn();
     else root.replaceChildren(el('p', {}, 'The dashboard requires an online connection.'));
   }
@@ -1166,7 +1219,7 @@ async function syncStaff() {
       document.querySelector('details[open]');
     await refresh(['Dashboard', 'Orders'].includes(tab) && !editing);
   } catch (error) {
-    notice(error.message);
+    notice(error.message,'error');
   } finally { staffSyncing = false; }
 }
 let lastStaffPoll = 0;

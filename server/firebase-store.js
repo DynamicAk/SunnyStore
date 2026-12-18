@@ -28,12 +28,16 @@ export async function transact(db, identity, action, input, context) {
   if (action === 'favourite' || action === 'saveProfile') {
     return customerWrite(db, identity, action, input, context);
   }
+  return transactState(db, working => mutate(working,identity,action,input,context));
+}
+
+export async function transactState(db, apply) {
   let result, rejection;
   const update = await db.transaction(
     (current) => {
       const working = structuredClone(current || {});
       try {
-        result = mutate(working, identity, action, input, context);
+        result = apply(working);
         rejection = undefined;
         return working;
       } catch (error) {

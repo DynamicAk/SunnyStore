@@ -3,7 +3,9 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { catalog, dashboard, roleFor, requireThat } from '../../server/store.js';
-import { transact } from '../../server/firebase-store.js';
+import { transact, transactState } from '../../server/firebase-store.js';
+import { reserveDeletion, finishDeletion } from '../../server/image-deletion.js';
+import { requireCloudinary, listCloudinaryAssets, deleteCloudinaryAssets } from '../../server/cloudinary-assets.js';
 import { enforceLimit, RateLimitError } from '../../server/rate-limit.js';
 const env = process.env;
 const json = (data, status = 200, cache = 'no-store') =>
@@ -91,6 +93,10 @@ export default async (request, context) => {
     await limit(db, 'uid:' + identity.uid, action, request.method);
     stage = 'database-read';
     if (request.method === 'GET') {
+      if (action === 'imageAssets') {
+        requireThat(await readRole(db,identity)==='owner','Owner access required',403);
+        return json(await listCloudinaryAssets(env,url.searchParams.get('cursor')||''));
+      }
       if (action === 'staffPage') {
         const role = await readRole(db, identity);
         requireThat(role === 'owner', 'Staff access required', 403);
@@ -188,6 +194,17 @@ export default async (request, context) => {
     const now = Date.now(),
       id = randomUUID(),
       cloud = env.CLOUDINARY_CLOUD_NAME;
+    if (action === 'deleteImages') {
+      requireCloudinary(env);
+      const reserved=await transactState(db,working=>reserveDeletion(working,identity,input,{id,now,cloud}));
+      let outcomes={};
+      if(reserved.eligible.length){
+        try {outcomes=await deleteCloudinaryAssets(env,reserved.eligible);}
+        catch {outcomes=Object.fromEntries(reserved.eligible.map(publicId=>[publicId,false]));}
+        await transactState(db,working=>finishDeletion(working,id,outcomes,Date.now()));
+      }
+      return json({deleted:[...reserved.alreadyDeleted,...Object.keys(outcomes).filter(key=>outcomes[key])],blocked:reserved.blocked,failed:Object.keys(outcomes).filter(key=>!outcomes[key])});
+    }
     if (action === 'upload') {
       const role = await readRole(db, identity);
       requireThat(role === 'owner', 'Staff access required', 403);

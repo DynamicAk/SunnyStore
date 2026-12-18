@@ -1432,3 +1432,28 @@ html[data-customer-theme="dark"] .owner-interface .owner-filter-popup { backgrou
 .owner-interface .catalog-row { gap:6px; }
 .owner-interface .catalog-row > button { min-height:36px; padding:4px 8px; }
 .owner-interface .catalog-menu summary { min-height:36px; padding:5px 7px; }
+
+/* Floating notices: no document flow, matching both themes. */
+#notice {
+  position:fixed; inset:auto max(12px,env(safe-area-inset-right)) calc(78px + env(safe-area-inset-bottom,0px)) auto;
+  width:min(360px,calc(100vw - 24px)); display:grid; gap:8px;
+  z-index:10000; padding:0; margin:0; background:transparent; border:0; pointer-events:none;
+}
+#notice:empty {display:none}
+.notice-toast {display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border,#d6d9e4);
+  border-inline-start:4px solid var(--notice-color,#8b7de1);color:var(--text,#222);background:var(--surface,#fff);
+  border-radius:12px;box-shadow:0 5px 24px #0003;pointer-events:auto;animation:sunny-toast-in .18s ease-out;}
+.notice-success{--notice-color:#16a34a}.notice-error{--notice-color:#dc2626}.notice-warning{--notice-color:#d97706}
+.notice-symbol{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:50%;background:var(--notice-color,#8b7de1);color:#fff;font-weight:700}
+.notice-message{flex:1;min-width:0;overflow-wrap:anywhere}
+.notice-close{background:transparent!important;border:0!important;color:inherit!important;font-size:22px;min-width:32px;min-height:32px;padding:0!important;flex:none}
+@keyframes sunny-toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.notice-toast{animation:none}}
+@media print{#notice{display:none!important}}
+.image-library-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:36vh;overflow:auto}
+.image-library-item{display:grid;gap:5px;border:1px solid var(--border,#d6d9e4);padding:8px;border-radius:9px;min-width:0}
+.image-library-item img{width:100%;height:92px;object-fit:contain;border-radius:5px}
+.image-library-name{overflow-wrap:anywhere;font-size:.8rem;font-weight:600}
+.image-library-item .row{gap:5px;flex-wrap:wrap}
+
+html[data-customer-theme="dark"] .notice-toast{background:#1B1F2B;color:#F4F4FF;border-color:#35435a;border-inline-start-color:var(--notice-color,#8b7de1)}
