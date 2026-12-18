@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-18 | Updated for minimalist image management, safe deletion and floating notifications.
+Last reviewed: 2026-12-18 | Updated for Image Library retirement, preserved manual uploads and floating notifications.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -23,7 +23,7 @@ Checked items below mean code exists in the reviewed repository; they do not imp
 - [x] Add automated unit, end-to-end and security test suites and CI workflow.
 - [x] Add living feature inventory and development tracker.
 
-## Smart image management
+## Historical smart image management (superseded by retirement below)
 
 - [x] Build a reusable image index referencing existing Cloudinary assets; backfill from existing product images without duplicate uploads.
 - [x] Match normalized product names on new-product creation and CSV import. Ignore weights/quantities for matching, but preserve meaningful product/brand differences; do not assign a misleading image when confidence is low.
@@ -34,7 +34,7 @@ Checked items below mean code exists in the reviewed repository; they do not imp
 - [x] Add and run five dependency-free backend tests covering manual priority, variant matching, brand separation, generic fallback, CSV bulk import, access control and image reuse.
 - [x] Add customer/owner image load-error fallback and owner Image Library with bulk image uploads.
 - [ ] Verify real Cloudinary uploads, browser rendering and missing remote asset fallback in staging.
-- [ ] Verify staging and CI before declaring complete.
+- Superseded by retirement verification below.
 
 Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-manager.test.js. Existing signed Cloudinary folder retained; no manual folder creation or asset migration needed. All 37 repository unit tests (including five new image tests) and production build passed locally. Browser smoke test added. The initial browser download was blocked; the later refinement was verified with a temporary local Chromium executable (see below).
 
@@ -43,7 +43,7 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [ ] Global owner catalogue search across unloaded pages; current owner pagination/search is partial (documented in README).
 - [ ] Review historical docs against the current two-role/no-active-inventory scope and CSV feature.
 - [ ] Review retained legacy order transitions, inventory fields and deletion-processing routes before any cleanup; preserve compatible stored records and required privacy workflows.
-- [ ] Verify Cloudinary account Admin API permissions and quota, staging-only deletion, cache/backup retention, and full browser/CI tests; no automatic cleanup.
+- [ ] Verify one-time Cloudinary retirement cleanup on the deployed app; verify CI and cache/backup retention.
 - [ ] Verify production configuration and quota usage, current Netlify deployment, and latest CI results; no production data writes or credential exposure during testing.
 - [ ] Verify optional distributed rate-limit activation and retention policy if enabled.
 
@@ -61,7 +61,7 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 
 - 2026-12-18: Implemented smart image management, bulk image-library uploads, category defaults, exact name matching, CSV compatibility, manual priority and image fallback. Five targeted backend tests and JS syntax checks passed locally; no live data modified.
 
-## Approved refinement — image library and notifications
+## Historical refinement — image library (superseded) and notifications
 
 - [x] Remove default category image controls and runtime fallback; preserve legacy data without displaying it.
 - [x] Preview and search images, page through Sunny Store Cloudinary assets, select individually or in bulk.
@@ -71,5 +71,17 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Preserve signed uploads, image reuse, manual replacement and CSV behavior.
 - [x] Convert existing notifications to fixed floating toasts with close button, four-second dismissal, light/dark appearance and no layout shift. Keep silent actions silent.
 - [x] Add tests for deletion authorization, exact IDs, reference protection, concurrent assignment, retries and mock provider requests; update browser tests.
-- [ ] Verify live Cloudinary listing/deletion privileges and deployed UI on synthetic data; provider failures remain retryable/quarantined. GitHub CI still needs verification.
+- Superseded by image library retirement below; legacy listing and interactive deletion are no longer supported.
 - [x] 2026-12-18: all 41 unit tests, production build, and all 23 browser regression tests passed locally (including three targeted UI tests; Cloudinary deletion simulated). Temporary Chromium executable used without project dependency changes. Live Cloudinary privileges, staging deletion and Firebase emulator/CI verification remain pending. No real assets deleted.
+
+
+## Image Library retirement — approved 2026-12-18
+
+- [x] Remove owner library controls, automatic matching for new items, reusable image picker, library/gallery CSS and old listing/deletion API routes.
+- [x] Preserve manual uploads, camera, replacement, CSV image URLs, notifications and product placeholders.
+- [x] Add one-time transaction to materialize all existing resolved product images (including hidden/deleted records), remove legacy registrations, and quarantine only known unused library assets. Protect logo and legacy category image URLs. No deletion by folder.
+- [x] Use server-side signed Cloudinary Destroy with cache invalidation; bounded batches and retry on response failure. No new user-accessible deletion endpoint.
+- [x] Local unit tests (36 passed), production build and JS syntax checks passed. Local browser suite: 21 passed, 1 navigation timeout; isolated retry passed (all 22 tests passed across both runs).
+- [ ] Verify deployed owner login triggers migration and Cloudinary confirms deletion of unused registered images; no production assets deleted during local testing.
+- [ ] Remove temporary legacy migration/read compatibility once production migration and pending cleanup are verified.
+- [ ] Verify GitHub CI and Netlify deployment.

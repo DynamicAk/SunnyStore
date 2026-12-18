@@ -4,8 +4,8 @@ import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { catalog, dashboard, roleFor, requireThat } from '../../server/store.js';
 import { transact, transactState } from '../../server/firebase-store.js';
-import { reserveDeletion, finishDeletion } from '../../server/image-deletion.js';
-import { requireCloudinary, listCloudinaryAssets, deleteCloudinaryAssets } from '../../server/cloudinary-assets.js';
+import { migrateLegacyImages, reserveRetiredAssets, finishRetiredAssets } from '../../server/legacy-image-migration.js';
+import { destroyRetiredAsset } from '../../server/retired-image-cleanup.js';
 import { enforceLimit, RateLimitError } from '../../server/rate-limit.js';
 const env = process.env;
 const json = (data, status = 200, cache = 'no-store') =>
@@ -55,6 +55,26 @@ async function limit(db, subject, action, method) {
   try { overrides = JSON.parse(env.SUNNY_RATE_LIMITS_JSON || '{}') || {}; } catch {}
   await enforceLimit(db.root, {secret, subject, action, method, overrides});
 }
+// One-time cleanup of registered legacy images, not a public deletion API.
+async function retireImages(db, identity, env) {
+  if (!env.CLOUDINARY_CLOUD_NAME) return;
+  const snapshot = (await db.child('imageMigration').get()).val();
+  if (snapshot?.complete && (!Object.keys(snapshot.pending || {}).length ||
+      Date.now() - (snapshot.lastAttempt || 0) < 60000)) return;
+  const operation = randomUUID();
+  const eligible = await transactState(db, working => {
+    requireThat(roleFor(working, identity) === 'owner', 'Owner access required', 403);
+    migrateLegacyImages(working, env.CLOUDINARY_CLOUD_NAME);
+    if (!env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) return [];
+    return reserveRetiredAssets(working, operation, Date.now());
+  });
+  if (!eligible.length) return;
+  const outcomes = Object.fromEntries(await Promise.all(eligible.map(async id =>
+    [id, await destroyRetiredAsset(env, id)])));
+  await transactState(db, working => finishRetiredAssets(working, operation, outcomes, Date.now()));
+  const deleted = Object.values(outcomes).filter(Boolean).length;
+  console.info('Sunny Store legacy image cleanup', JSON.stringify({deleted, pending:eligible.length-deleted}));
+}
 export default async (request, context) => {
   let stage = 'request', operation = 'unknown';
   try {
@@ -70,10 +90,12 @@ export default async (request, context) => {
     if (request.method === 'GET' && action === 'catalog') {
       // Netlify supplies the client IP via its trusted function context.
       await limit(db, context?.ip ? 'ip:' + context.ip : null, action, request.method);
-      const parts = ['products', 'categories', 'shopSettings', 'imageLibrary'];
+      const migration = (await db.child('imageMigration/complete').get()).val();
+      const parts = ['products', 'categories', 'shopSettings'];
+      if (!migration) parts.push('imageLibrary', 'imageDeletion');
       const values = await Promise.all(parts.map((p) => db.child(p).get()));
       return json(
-        catalog(Object.fromEntries(parts.map((p, i) => [p, values[i].val()])), env.CLOUDINARY_CLOUD_NAME),
+        catalog({...Object.fromEntries(parts.map((p, i) => [p, values[i].val()])), imageMigration:{complete:migration}}, env.CLOUDINARY_CLOUD_NAME),
         200,
         'public, max-age=20',
       );
@@ -93,10 +115,6 @@ export default async (request, context) => {
     await limit(db, 'uid:' + identity.uid, action, request.method);
     stage = 'database-read';
     if (request.method === 'GET') {
-      if (action === 'imageAssets') {
-        requireThat(await readRole(db,identity)==='owner','Owner access required',403);
-        return json(await listCloudinaryAssets(env,url.searchParams.get('cursor')||''));
-      }
       if (action === 'staffPage') {
         const role = await readRole(db, identity);
         requireThat(role === 'owner', 'Staff access required', 403);
@@ -146,13 +164,15 @@ export default async (request, context) => {
         stage = 'dashboard-role-read';
         const role = await readRole(db, identity);
         requireThat(role === 'owner', 'Staff access required', 403);
+        stage = 'retire-legacy-images';
+        await retireImages(db, identity, env);
         stage = 'dashboard-collections';
         // Read only dashboard collections, not customer favourites,
         // idempotency keys, revisions, or other unrelated store data.
         const full = url.searchParams.get('full') === '1';
         const parts = ['categories', 'dailyAnalytics', 'shopSettings'];
-        if (full) parts.push('orders', 'customers', 'products', 'inventory', 'inventoryTransactions', 'imageLibrary');
-        else if (url.searchParams.get('products') === '1') parts.push('products', 'imageLibrary');
+        if (full) parts.push('orders', 'customers', 'products', 'inventory', 'inventoryTransactions');
+        else if (url.searchParams.get('products') === '1') parts.push('products');
         if (role === 'owner') parts.push('deletionRequests');
         const snapshots = await Promise.all(parts.map(part => db.child(part).get()));
         const data = Object.fromEntries(parts.map((part, i) => [part, snapshots[i].val()]));
@@ -194,17 +214,6 @@ export default async (request, context) => {
     const now = Date.now(),
       id = randomUUID(),
       cloud = env.CLOUDINARY_CLOUD_NAME;
-    if (action === 'deleteImages') {
-      requireCloudinary(env);
-      const reserved=await transactState(db,working=>reserveDeletion(working,identity,input,{id,now,cloud}));
-      let outcomes={};
-      if(reserved.eligible.length){
-        try {outcomes=await deleteCloudinaryAssets(env,reserved.eligible);}
-        catch {outcomes=Object.fromEntries(reserved.eligible.map(publicId=>[publicId,false]));}
-        await transactState(db,working=>finishDeletion(working,id,outcomes,Date.now()));
-      }
-      return json({deleted:[...reserved.alreadyDeleted,...Object.keys(outcomes).filter(key=>outcomes[key])],blocked:reserved.blocked,failed:Object.keys(outcomes).filter(key=>!outcomes[key])});
-    }
     if (action === 'upload') {
       const role = await readRole(db, identity);
       requireThat(role === 'owner', 'Staff access required', 403);

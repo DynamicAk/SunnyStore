@@ -20,7 +20,6 @@ import {
   readLocal,
 } from './core.js';
 import { createMatcher, voiceSearchLanguage } from './search.js';
-import { imageName, fileImageName, imagePublicId } from './images.js';
 const root = document.querySelector('#app'),
   ownerPage = true;
 let unsubscribe;
@@ -390,14 +389,6 @@ function productEditor(product = {}) {
     );
   }
   showImages();
-  const reusable = [...new Map([
-    ...list(state.imageLibrary).map(e => [e.url, {url:e.url,name:e.name}]),
-    ...list(state.products).flatMap(p => (p.images || []).map(url => [url,{url,name:p.name}]))
-  ]).values()].sort((a,b)=>a.name.localeCompare(b.name));
-  const existingImage = select('existingImage', [['','Select Existing Image'], ...reusable.map(e=>[e.url,e.name])], '');
-  const sourceLabel = el('p',{class:'muted'}, images.length ? 'Manual images take priority.' :
-    'Automatic matching enabled. ' + (product.imageSource ? 'Current: '+product.imageSource+'.' : ''));
-  const autoPreview = !images.length && product.displayImages?.[0] ? el('img',{src:product.displayImages[0],width:70,alt:'Current automatic image',loading:'lazy'}) : null;
   function addVariant(v = {}) {
     const type = select(
       'type',
@@ -477,14 +468,7 @@ function productEditor(product = {}) {
     ),
     field('Description', textarea('description', product.description || '', { maxlength: 1500 })),
     field('Search keywords', input('keywords', product.keywords, { maxlength: 500 })),
-    preview, sourceLabel, autoPreview,
-    el('div',{class:'row'}, existingImage, button('Use Image',()=>{
-      if (!existingImage.value || images.includes(existingImage.value)) return;
-      if (images.length+pendingImages.length>=3) {notice('Use up to three images.');return;}
-      images.push(existingImage.value); showImages();
-      sourceLabel.textContent='Manual images take priority.'; if(autoPreview) autoPreview.hidden=true;
-    })),
-    button('Use Automatic Matching',()=>{images.length=0;pendingImages.length=0;showImages();showPending();sourceLabel.textContent='Automatic matching enabled.';if(autoPreview)autoPreview.hidden=false;}),
+    preview,
     el('div', { class: 'product-image-choices' }, field('Choose image files', files), field('Take photo (camera)', camera)),
     el('p', { class: 'muted' }, 'Up to three images in total.'),
     pendingPreview,
@@ -518,117 +502,6 @@ function parseProductCSV(text) {
   if (!records.length || records.length > 500) throw Error('Choose a CSV with 1 to 500 product rows.');
   return records.map(r => r && r.length === header.length ? Object.fromEntries(header.map((k,i) => [k,r[i]]).filter(([k]) => k)) : null);
 }
-function openImageLibrary() {
-  const dialog = el('dialog',{class:'panel catalog-dialog','aria-label':'Image Library'});
-  const cats = list(state.categories).sort((a,b)=>a.name.localeCompare(b.name));
-  const category = select('libraryCategory',cats.map(c=>[c.id,c.name]),ownerCategory || cats[0]?.id);
-  const files = input('libraryFiles','',{type:'file',accept:'image/*',multiple:true});
-  const rows = el('div',{class:'stack'}), progress = el('p',{'aria-live':'polite'});
-  let entries = [], busy = false;
-  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-  files.addEventListener('change',()=>{
-    if(files.files.length>30){files.value='';notice('Choose up to 30 images at a time.');return;}
-    entries=[...files.files].map(file=>({file,name:input('imageName',fileImageName(file.name),{required:true,maxlength:100}),url:''}));
-    rows.replaceChildren(...entries.map(e=>field(e.file.name,e.name)));
-  });
-  const uploadForm=form('Upload Images',async(_,node)=>{
-    if(!entries.length)throw Error('Choose image files first.');
-    const categoryId=category.value;
-    const keys=entries.map(e=>imageName(e.name.value));
-    if(keys.some(k=>!k)||new Set(keys).size!==keys.length)throw Error('Use distinct product names in this batch.');
-    const existing=list(state.imageLibrary).some(e=>e.category===categoryId&&keys.includes(imageName(e.name)));
-    if(existing&&!confirm('Replace matching library entries? Manual product images will not change.'))return;
-    busy=true; category.disabled=true; files.disabled=true;entries.forEach(e=>e.name.disabled=true);
-    dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
-    try{
-      for(const [i,e] of entries.entries()){
-        progress.textContent='Uploading '+(i+1)+' of '+entries.length;
-        e.url ||= await upload(e.file);
-      }
-      await api('imageLibrary',{entries:entries.map(e=>({category:categoryId,name:e.name.value,url:e.url}))});
-      dialog.close();await refresh();notice('Images saved. Matching products update automatically.','success');
-    }finally{busy=false;category.disabled=false;files.disabled=false;entries.forEach(e=>e.name.disabled=false);dialog.querySelectorAll('button').forEach(b=>b.disabled=false);}
-  },field('Choose image files',files),rows,progress);
-  // Registered/manual assets are immediately visible; the paged Cloudinary
-  // listing also finds previously uploaded, now-unreferenced images.
-  const known = new Map(), selected = new Set();
-  const assetId = url => imagePublicId(url) || url;
-  function remember(url,name,inUse=false,publicId=imagePublicId(url)){
-    if(!url)return;
-    const id=assetId(url), previous=known.get(id);
-    const names=new Set(previous?.names||[]);if(name)names.add(name);
-    known.set(id,{id,url:previous?.url||url,publicId:publicId||previous?.publicId,names:[...names],inUse:inUse||previous?.inUse||false});
-  }
-  list(state.imageLibrary).forEach(e=>remember(e.url,e.name));
-  list(state.products).forEach(p=>[...(p.images||[]),...(p.displayImages||[])].forEach(url=>remember(url,p.name,true)));
-  if(state.shopSettings?.logo)remember(state.shopSettings.logo,'Store Logo',true);
-  const search=input('imageSearch','',{type:'search',placeholder:'Search Images',autocomplete:'off','aria-label':'Search Images'});
-  const gallery=el('div',{class:'image-library-grid'}), selection=el('p',{class:'muted','aria-live':'polite'});
-  const listStatus=el('p',{class:'muted','aria-live':'polite'});
-  let cursor='', loaded=false, loading=false;
-  const loadMore=button('Load More Images',run(async()=>loadImages()));
-  const remove=button('Delete Selected',run(async()=>{
-    const ids=[...selected];if(!ids.length||loading)return;
-    if(!confirm('Permanently delete '+ids.length+' unused Cloudinary image(s)? This cannot be undone.'))return;
-    busy=true;renderGallery();dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
-    try{
-      const result=await api('deleteImages',{publicIds:ids,confirm:'DELETE'});
-      for(const id of result.deleted){for(const [key,value] of known)if(value.publicId===id)known.delete(key);}
-      for(const id of result.blocked){for(const value of known.values())if(value.publicId===id)value.inUse=true;}
-      selected.clear();
-      notice(result.deleted.length+' deleted · '+result.blocked.length+' protected · '+result.failed.length+' failed',result.failed.length?'warning':'success');
-      await refresh(false);
-    }finally{busy=false;dialog.querySelectorAll('button').forEach(b=>b.disabled=false);setTimeout(renderGallery,0);}
-  }), 'danger');
-  const visibleImages=()=>{
-    const query=imageName(search.value);
-    return [...known.values()].filter(a=>!query||imageName((a.names.join(' ')||'Unassigned Image')+' '+(a.publicId||'')).includes(query));
-  };
-  const selectUnused=button('Select Unused',()=>{
-    if(selected.size){selected.clear();}
-    else for(const a of visibleImages())if(a.publicId&&!a.inUse&&selected.size<20)selected.add(a.publicId);
-    renderGallery();
-  });
-  function renderGallery(){
-    const images=visibleImages();
-    gallery.replaceChildren(...images.map(a=>{
-      const name=a.names.join(', ')||'Unassigned Image';
-      const checkbox=el('input',{type:'checkbox',checked:selected.has(a.publicId),disabled:busy||a.inUse||!a.publicId,
-        'aria-label':'Select '+name,onchange:e=>{
-          if(e.target.checked&&selected.size>=20){e.target.checked=false;notice('Select up to 20 images.','warning');return;}
-          e.target.checked?selected.add(a.publicId):selected.delete(a.publicId);renderGallery();
-        }});
-      return el('label',{class:'image-library-item'},el('img',{src:a.url,alt:name,loading:'lazy'}),el('span',{class:'image-library-name'},name),
-        el('span',{class:'row'},checkbox,el('small',{class:'muted'},a.inUse?'In Use':a.publicId?'Unused':'Protected')));
-    }));
-    if(!images.length)gallery.append(el('p',{class:'muted'},'No matching images.'));
-    selection.textContent=selected.size+' Selected';
-    selectUnused.textContent=selected.size?'Clear Selection':'Select Unused';
-    selectUnused.disabled=busy||loading||(!selected.size&&!images.some(a=>a.publicId&&!a.inUse));
-    remove.disabled=busy||loading||!selected.size;
-    loadMore.hidden=loaded&&!cursor;loadMore.disabled=busy||loading;
-  }
-  async function loadImages(){
-    if(loading||busy)return;
-    loading=true;renderGallery();listStatus.textContent='Loading images…';
-    try{
-      const result=await api('imageAssets'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
-      result.assets.forEach(a=>remember(a.url,'',false,a.publicId));
-      loaded=true;cursor=result.next||'';listStatus.textContent='';
-    }catch{listStatus.textContent='Cloudinary listing unavailable. Saved product images are still shown.';}
-    finally{loading=false;renderGallery();}
-  }
-  search.addEventListener('input',renderGallery);
-  renderGallery();
-  dialog.append(el('div',{class:'row between'},el('h2',{},'Image Library'),button('×',()=>{if(!busy)dialog.close();})),
-    el('details',{class:'stack'},el('summary',{},'Upload Images'),field('Category',category),
-      el('p',{class:'muted'},'Choose one category per batch. Names must match products; sizes are ignored.'),uploadForm),
-    search,listStatus,gallery,loadMore,
-    el('div',{class:'row between'},selection,selectUnused,remove),
-    button('Close',()=>{if(!busy)dialog.close();}));
-  dialog.addEventListener('close',()=>dialog.remove());
-  document.body.append(dialog);dialog.showModal();void loadImages();
-}
 function productActions() {
   const picker = input('productCsv', '', { type:'file', accept:'.csv,text/csv', hidden:true, 'aria-label':'Product CSV file' });
   const editor = el('section', { class:'panel stack', hidden:!addingProduct }, el('h2', {}, 'Add new item'),
@@ -651,7 +524,7 @@ function productActions() {
   return [el('div', { class:'product-actions' },
     el('button', { type:'button', class:'secondary product-action', 'aria-expanded':String(addingProduct), onclick:e => { addingProduct = editor.hidden; editor.hidden = !addingProduct; e.currentTarget.setAttribute('aria-expanded',String(addingProduct)); } }, ownerIcon('plus'), 'Add'),
     importButton,
-    el('button',{type:'button',class:'secondary product-action',title:'Download CSV','aria-label':'Download CSV',onclick:exportCatalog},ownerIcon('download'),'Download'),picker), button('Image Library',openImageLibrary), editor];
+    el('button',{type:'button',class:'secondary product-action',title:'Download CSV','aria-label':'Download CSV',onclick:exportCatalog},ownerIcon('download'),'Download'),picker), editor];
 }
 function exportCatalog() {
   download('sunny-products.csv',csv([
@@ -701,7 +574,7 @@ function ownerProductCards() {
     menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},
       el('input',{type:'checkbox','aria-label':'Select '+p.name,disabled:!!p.deleted,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
-      (p.displayImages?.[0] || p.images?.[0])?el('img',{class:'catalog-thumb',src:p.displayImages?.[0] || p.images[0],alt:'',loading:'lazy',onerror:e=>{const img=e.currentTarget;img.replaceWith(el('span',{class:'catalog-thumb'},ownerIcon('products')));}}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
+      p.images?.[0]?el('img',{class:'catalog-thumb',src:p.images[0],alt:'',loading:'lazy',onerror:e=>{const img=e.currentTarget;img.replaceWith(el('span',{class:'catalog-thumb'},ownerIcon('products')));}}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
       el('div',{class:'catalog-info'},el('strong',{},titleCase(p.name)),el('small',{},[label,Number.isFinite(price)?(options.length>1?'From ':'')+money(price):''].filter(Boolean).join(' · '))),
       button('Edit',()=>{editor.open=!editor.open;}),menu),editor);
   });

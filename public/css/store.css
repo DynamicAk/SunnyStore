@@ -1450,10 +1450,5 @@ html[data-customer-theme="dark"] .owner-interface .owner-filter-popup { backgrou
 @keyframes sunny-toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.notice-toast{animation:none}}
 @media print{#notice{display:none!important}}
-.image-library-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:36vh;overflow:auto}
-.image-library-item{display:grid;gap:5px;border:1px solid var(--border,#d6d9e4);padding:8px;border-radius:9px;min-width:0}
-.image-library-item img{width:100%;height:92px;object-fit:contain;border-radius:5px}
-.image-library-name{overflow-wrap:anywhere;font-size:.8rem;font-weight:600}
-.image-library-item .row{gap:5px;flex-wrap:wrap}
 
 html[data-customer-theme="dark"] .notice-toast{background:#1B1F2B;color:#F4F4FF;border-color:#35435a;border-inline-start-color:var(--notice-color,#8b7de1)}

@@ -423,21 +423,15 @@ test('owner catalogue compact actions, category chips and sort popup', async ({c
   await expect(page.locator('#owner-product-results article').first()).toHaveCSS('margin-top','0px');
 });
 
-test('owner can open the image library and review bulk upload filenames', async ({context}) => {
+test('owner product editor keeps manual uploads but has no image library', async ({context}) => {
   const page=await signIn(context,true);
   await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
-  await page.getByRole('button',{name:'Image Library',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Image Library'});
-  await expect(dialog).toBeVisible();
-  await dialog.getByText('Upload Images',{exact:true}).first().click();
-  await dialog.getByLabel('Choose image files').setInputFiles({name:'Basmati-Rice-1kg.webp',mimeType:'image/webp',buffer:Buffer.from('demo')});
-  await expect(dialog.getByLabel('Basmati-Rice-1kg.webp')).toHaveValue('Basmati Rice 1kg');
-  await expect(dialog.getByRole('button',{name:'Save Category Image',exact:true})).toHaveCount(0);
-  await expect(dialog.getByRole('searchbox',{name:'Search Images'})).toBeVisible();
-  await dialog.getByRole('button',{name:'Close',exact:true}).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Image Library',exact:true})).toHaveCount(0);
+  await page.locator('.product-actions').getByRole('button',{name:'Add',exact:true}).click();
+  await expect(page.getByLabel('Choose image files')).toBeVisible();
+  await expect(page.getByLabel('Take photo (camera)')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Use Automatic Matching'})).toHaveCount(0);
 });
-
 
 test('existing owner alerts use dismissible floating toasts without shifting the page',async({context})=>{
   const page=await signIn(context,true);
@@ -455,25 +449,3 @@ test('existing owner alerts use dismissible floating toasts without shifting the
   await expect(toast).toHaveCount(0,{timeout:5000});
 });
 
-test('image library selects unused assets and sends one confirmed deletion batch',async({context})=>{
-  const page=await signIn(context,true);
-  const first='sunny-store/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  const second='sunny-store/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-  let requestBody;
-  await page.route('**/api/imageAssets*',route=>route.fulfill({json:{assets:[first,second].map(publicId=>({publicId,url:'https://res.cloudinary.com/demo/image/upload/'+publicId+'.webp'})),next:null}}));
-  await page.route('**/api/deleteImages',route=>{
-    requestBody=route.request().postDataJSON();
-    return route.fulfill({json:{deleted:requestBody.publicIds,blocked:[],failed:[]}});
-  });
-  await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
-  await page.getByRole('button',{name:'Image Library',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Image Library'});
-  const inputs=dialog.getByRole('checkbox',{name:'Select Unassigned Image'});
-  await expect(inputs).toHaveCount(2);
-  await inputs.nth(0).check();
-  await inputs.nth(1).check();
-  page.once('dialog',d=>d.accept());
-  await dialog.getByRole('button',{name:'Delete Selected'}).click();
-  await expect(inputs).toHaveCount(0);
-  expect(requestBody).toEqual({publicIds:[first,second],confirm:'DELETE'});
-});

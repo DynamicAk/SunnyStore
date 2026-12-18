@@ -1,4 +1,5 @@
-import { imageName, matchKey, imageResolver, safeImage, imageAvailable } from './image-manager.js';
+import { safeImage, imageAvailable } from './product-images.js';
+import { legacyResolver, migrateLegacyImages } from './legacy-image-migration.js';
 export class StoreError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -57,7 +58,6 @@ const next = {
 };
 const fields = [
   'products',
-  'imageLibrary',
   'categories',
   'inventory',
   'orders',
@@ -79,7 +79,8 @@ export function roleFor(db, identity) {
       : 'guest';
 }
 export function catalog(db, cloud) {
-  const resolveImage = imageResolver(db, cloud);
+  const legacy = db.imageMigration?.complete ? null : legacyResolver(db, cloud);
+  const resolveImage = p => legacy ? legacy(p).images : (Array.isArray(p.images) ? p.images.filter(url => imageAvailable(db,url) && (cloud ? safeImage(url,cloud) : typeof url === 'string')) : []);
   const settings = {
     ...DEFAULTS,
     ...selected(db.shopSettings, [
@@ -103,9 +104,9 @@ export function catalog(db, cloud) {
   const enabled = new Set(categories.map((c) => c.id));
   const products = items(db.products)
     .filter((p) => p.enabled && !p.deleted && enabled.has(p.category))
-    .map((p) => { const resolved = resolveImage(p); return {
+    .map((p) => { return {
       ...selected(p, ['id', 'name', 'category', 'keywords', 'description']),
-      images: resolved.images,
+      images: resolveImage(p),
       variants: items(p.variants)
         .filter((v) => v.enabled)
         .map((v) => selected(v, ['id', 'label', 'type', 'price', 'offer', 'min'])),
@@ -130,19 +131,11 @@ export function dashboard(db, identity, cloud) {
     'customers',
     'categories',
     'products',
-    'imageLibrary',
-    'inventory',
+      'inventory',
     'inventoryTransactions',
     'dailyAnalytics',
     'shopSettings',
   ]);
-  if (data.products) {
-    const resolveImage = imageResolver(db, cloud);
-    data.products = Object.fromEntries(Object.entries(data.products).map(([id,p]) => {
-      const resolved = resolveImage(p);
-      return [id, {...p, displayImages: resolved.images, imageSource: resolved.source}];
-    }));
-  }
   return {
     role,
     ...data,
@@ -206,7 +199,8 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   const customer = ['place', 'confirm', 'cancel', 'favourite', 'requestDeletion', 'saveProfile'].includes(action);
   const owner = ['settings', 'processDeletion', 'restore'].includes(action);
   requireThat(customer ? role === 'customer' : owner ? role === 'owner' : staff(role), 'Access denied', 403);
-  if (role === 'owner' && ['category','imageLibrary','product','importProducts','importCsv'].includes(action)) db.categories = withOther(db.categories);
+  if (role === 'owner' && ['category','product','importProducts','importCsv'].includes(action)) db.categories = withOther(db.categories);
+  if (role === 'owner' && !db.imageMigration?.complete) migrateLegacyImages(db, cloud);
   let record,
     customerNotice,
     result = { ok: true };
@@ -353,19 +347,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       requireThat(!items(db.categories).some(c => c.id !== record && categoryName(c.name) === categoryName(name)), 'Category already exists', 409);
       db.categories[record] = { ...previous, id: record, name, position, enabled: input.enabled === undefined ? (previous?.enabled ?? true) : input.enabled === true };
     }
-  } else if (action === 'imageLibrary') {
-    requireThat(Array.isArray(input.entries) && input.entries.length > 0 && input.entries.length <= 30, 'Choose one to thirty images');
-    const seen = new Set();
-    for (const [index, entry] of input.entries.entries()) {
-      const name = clean(entry?.name, 100), category = entry?.category;
-      requireThat(name && imageName(name) && key(category) && db.categories[category] && safeImage(entry?.url, cloud) && imageAvailable(db,entry.url), 'Invalid library image');
-      const normalized = matchKey(category, name);
-      requireThat(!seen.has(normalized), 'Duplicate image name in this batch');
-      seen.add(normalized);
-      const existing = items(db.imageLibrary).find(e => matchKey(e.category, e.name) === normalized);
-      const entryId = existing?.id || id + '-image-' + index;
-      db.imageLibrary[entryId] = {id:entryId, category, name, url:entry.url};
-    }
   } else if (action === 'product') {
     record = input.id || id;
     const name = clean(input.name, 100);
@@ -503,16 +484,16 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       }
     }
   } else if (action === 'restore') {
-    const backup = input.backup;
+    const backup = structuredClone(input.backup);
     requireThat(
       backup?.version === 1 && backup.state && typeof backup.state === 'object',
       'Invalid Sunny Store backup',
     );
     requireThat(input.confirm === 'RESTORE', 'Enter RESTORE to confirm');
+    if (!backup.state.imageMigration?.complete) migrateLegacyImages(backup.state, cloud);
     const restoredImages = [
       backup.state.shopSettings?.logo,
       ...items(backup.state.products).flatMap(p=>Object.values(p?.images||{})),
-      ...items(backup.state.imageLibrary).map(e=>e?.url),
     ];
     requireThat(restoredImages.every(url=>imageAvailable(db,url)), 'Backup references a deleted or pending-deletion image', 409);
     for (const field of fields.filter((f) => f !== 'userRoles')) {
