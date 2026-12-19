@@ -239,23 +239,32 @@ function quantityStepper(quantity, increment = 1, labelText = 'Quantity') {
   return el('div', { class: 'field quantity-field' }, label, wrapper);
 }
 let quantitySequence = 0;
+const catalogueVariants = new Map();
+const compactMoney = value => money(value).replace(/\.00$/, '');
 function variantPicker(product) {
   const first = product.variants[0];
+  const inCatalogue = page !== 'product';
+  const multiple = product.variants.length > 1;
+  const selectedId = inCatalogue ? catalogueVariants.get(product.id) : detailVariantId;
   const picker = select(
     'variant',
     product.variants.map((v) => [
       v.id,
-      (v.label ?? '') + ' · ' + money(price(v)) + (v.type === 'loose' ? ' / kg' : ''),
+      (v.label ?? '') + ' · ' + compactMoney(price(v)) + (v.type === 'loose' ? ' / kg' : '') +
+        (v.offer != null && v.offer < v.price ? ' (was ' + compactMoney(v.price) + ')' : ''),
     ]),
-    page === 'product' && product.variants.some(v => v.id === detailVariantId) ? detailVariantId : first.id,
+    product.variants.some(v => v.id === selectedId) ? selectedId : first.id,
   );
   const controls = el('div', { class: 'variant-controls' });
   const action = el('div', { class: 'catalog-action' });
   const currentPrice = el('p', { class: 'catalog-price', 'aria-live': 'polite' });
+  if (inCatalogue) picker.setAttribute('aria-label', 'Variant for ' + titleCase(product.name));
+  const selectedSummary = el('span', { class: 'catalog-variant-summary', 'aria-hidden': 'true' });
+  const compactVariant = el('div', { class: 'catalog-variant-select' }, selectedSummary, picker);
   const form = el(
     'form',
     {
-      class: 'product-purchase',
+      class: 'product-purchase' + (inCatalogue ? ' catalog-purchase' : ''),
       onsubmit: run(async () => {
         const v = product.variants.find((v) => v.id === picker.value),
           count = Number(form.elements.quantity.value);
@@ -264,19 +273,30 @@ function variantPicker(product) {
         celebrateAdd();
       }),
     },
-    currentPrice,
-    product.variants.length > 1 ? field('Option', picker) : null,
+    inCatalogue && multiple ? compactVariant : currentPrice,
+    !inCatalogue && multiple ? field('Option', picker) : null,
     el('div', { class: 'purchase-controls' }, controls, action),
   );
   function show() {
     const v = product.variants.find((v) => v.id === picker.value),
       loose = v.type === 'loose',
       rounding = settings().rounding;
-    currentPrice.replaceChildren(
-      el('strong', {}, money(price(v))),
-      ...(v.offer != null && v.offer < v.price ? [el('del', {}, money(v.price))] : []),
-      el('span', {}, loose ? '/ kg' : (v.label ?? '')),
-    );
+    const label = loose ? '/ kg' : (v.label ?? '');
+    const hasOffer = v.offer != null && v.offer < v.price;
+    if (inCatalogue && multiple) {
+      selectedSummary.replaceChildren(
+        el('span', { class: 'catalog-variant-weight' }, loose ? (v.label || 'Loose') : label),
+        el('strong', {}, compactMoney(price(v)) + (loose ? ' / kg' : '')),
+        ...(hasOffer ? [el('del', {}, compactMoney(v.price))] : []),
+      );
+      compactVariant.title = picker.selectedOptions[0].textContent;
+    } else {
+      currentPrice.replaceChildren(
+        el('strong', {}, inCatalogue ? compactMoney(price(v)) : money(price(v))),
+        ...(hasOffer ? [el('del', {}, inCatalogue ? compactMoney(v.price) : money(v.price))] : []),
+        el('span', {}, label),
+      );
+    }
     form.classList.toggle('purchase-loose', loose);
     const weight = input('quantity', loose ? looseStart(v) : 1, {
       type: 'number',
@@ -309,6 +329,7 @@ function variantPicker(product) {
         el('output', { 'aria-label': 'Quantity in cart', 'aria-live': 'polite' }, loose ? (line.quantity >= 1000 ? (line.quantity / 1000) + 'kg' : line.quantity + 'g') : String(line.quantity)), plus));
     } else {
       const addButton = formButton(page === 'product' ? 'Add to cart' : 'Add');
+      if (inCatalogue) addButton.prepend(roundedIcon('M2 3h2l2.4 12h12.8l2-8H5M8 20h.01M18 20h.01'));
       addButton.setAttribute('aria-label', 'Add to cart');
       action.replaceChildren(addButton);
     }
@@ -337,7 +358,11 @@ function variantPicker(product) {
         el('div', { class: 'loose-fields' }, field('Weight (g)', weight), field('Budget (₹)', amount), estimate)),
     );
   }
-  picker.addEventListener('change', () => { if (page === 'product') detailVariantId = picker.value; show(); });
+  picker.addEventListener('change', () => {
+    if (inCatalogue) catalogueVariants.set(product.id, picker.value);
+    else detailVariantId = picker.value;
+    show();
+  });
   show();
   return form;
 }
@@ -985,7 +1010,7 @@ function applyTheme(dark) {
   themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
   themeToggle.setAttribute('aria-pressed', String(dark));
   themeToggle.replaceChildren(roundedIcon(dark ? 'M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3Z' : 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5'));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#172033' : '#2563EB');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#211a30' : '#7040cf');
 }
 themeToggle.addEventListener('click', () => {
   const dark = document.documentElement.dataset.customerTheme !== 'dark';

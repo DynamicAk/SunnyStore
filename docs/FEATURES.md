@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-18 | Updated for CSV upserts and persistent import results.
+Last reviewed: 2026-12-19 | Updated for compact catalogue variant controls and the purple theme.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -12,12 +12,14 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | Shared English/Hindi/Hinglish alias, partial and typo-tolerant search; voice search where browser supports it | public/js/search.js, public/js/shop.js |
 | Category filters, product sorting, catalogue browsing and product details | public/js/shop.js |
 | Packaged and loose products, weight/quantity variants and budget-to-weight calculator | public/js/shop.js, public/js/search.js, server/store.js |
-| Product and offer prices, original price display, fixed-size quantity controls, cart and cart persistence | public/js/shop.js, public/css/store.css, server/store.js |
+| Compact product cards: single-variant weight and price or one combined multi-variant price/weight selector (no duplicate price row or Option label), alongside fixed-size Add and quantity controls; offer prices, original price display, cart and cart persistence | public/js/shop.js, public/css/store.css, server/store.js |
 | Favourites and customer profile editing | public/js/shop.js, server/store.js |
 | Pickup/delivery checkout, preferred date/time, payment instructions, order totals and validation | public/js/shop.js, server/store.js |
 | My Orders, order status refresh, order history, receipt, repeat ordering and eligible cancellation | public/js/shop.js, server/store.js |
 | Store contact and manually opened WhatsApp links | public/js/shop.js, public/js/core.js |
-| Compact profile menu, responsive layout, light/dark theme and shared styling | public/js/shop.js, public/css/store.css |
+| Compact profile menu, responsive layout, shared purple-gradient primary/cart controls, lavender light and matching dark theme, active-navigation highlight | public/js/shop.js, public/css/store.css |
+
+Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons and cart companion remain unchanged.
 
 ## Owner application
 
@@ -34,7 +36,7 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | Customer list, search and analytics | public/js/staff.js, server/store.js |
 | Store settings, branding, contact, hours and checkout settings | public/js/staff.js, server/store.js |
 | Manual product/order exports and JSON backup/recovery | public/js/staff.js, netlify/functions/api.mjs, server/store.js |
-| Compact navigation, shared theme, responsive product and order layouts | public/js/staff.js, public/css/store.css |
+| Compact navigation, shared purple/lavender light and dark theme, responsive product and order layouts; operational status colors unchanged | public/js/staff.js, public/css/store.css |
 
 ### CSV import behavior
 

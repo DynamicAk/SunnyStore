@@ -495,3 +495,64 @@ test('owner CSV summary stays open, shows row reasons, downloads errors and supp
   await second.getByRole('button',{name:'Close',exact:true}).click();
   await expect(page.locator('#owner-product-results article').filter({hasText:'CSV Test Flour'})).toHaveCount(1);
 });
+
+test('compact variant dropdown stays beside fixed cart controls across mobile sizes', async ({page}) => {
+  await page.route('**/api/catalog', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const milk = data.products.find(p => p.id === 'milk');
+    // The demo database is shared across tests; earlier CSV tests may update Milk.
+    const standard = milk.variants.find(v => v.id === 'standard');
+    standard.price = 2800;
+    delete standard.offer;
+    milk.variants.push({
+      id: 'large', label: '1 L', type: 'packaged', price: 5600, offer: 5000, min: 1,
+    });
+    await route.fulfill({response, json: data});
+  });
+  await page.goto('/');
+  await page.getByRole('button', {name:'Continue as guest'}).click();
+  const milk = product(page, 'Milk');
+  const rice = product(page, 'Basmati Rice');
+  const picker = milk.getByRole('combobox', {name:'Variant for Milk'});
+  const face = milk.locator('.catalog-variant-select');
+  const add = milk.getByRole('button', {name:'Add to cart'});
+  await expect(picker).toBeVisible();
+  await expect(milk.locator('.catalog-price')).toHaveCount(0);
+  await expect(milk.getByText('Option', {exact:true})).toHaveCount(0);
+  await expect(rice.locator('.catalog-price')).toHaveCount(1);
+  await expect(rice.getByRole('combobox')).toHaveCount(0);
+  await expect(add.locator('svg')).toHaveCount(1);
+  await picker.selectOption('large');
+  await expect(face.locator('.catalog-variant-summary')).toContainText('1 L');
+  await expect(face.locator('strong')).toHaveText('₹50');
+  await expect(face.locator('del')).toHaveText('₹56');
+  for (const width of [320, 360, 390, 768, 1024]) {
+    await page.setViewportSize({width,height:800});
+    const left = await face.boundingBox(), right = await add.boundingBox();
+    const card = await milk.boundingBox();
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x + 1);
+    expect(right.x + right.width).toBeLessThanOrEqual(card.x + card.width);
+    expect(Math.abs(left.y + left.height / 2 - right.y - right.height / 2)).toBeLessThan(2);
+  }
+  await page.setViewportSize({width:390,height:800});
+  const initial = await add.boundingBox();
+  await add.click();
+  await expect(picker).toHaveValue('large');
+  await expect(milk.getByLabel('Quantity in cart')).toHaveText('1');
+  const stepper = await milk.locator('.catalog-cart-stepper').boundingBox();
+  expect(stepper.width).toBe(initial.width);
+  expect(stepper.height).toBe(initial.height);
+  await milk.getByRole('button',{name:'Increase quantity'}).click();
+  await expect(milk.getByLabel('Quantity in cart')).toHaveText('2');
+  await picker.selectOption('standard');
+  await add.click();
+  await picker.selectOption('large');
+  await expect(milk.getByLabel('Quantity in cart')).toHaveText('2');
+  await expect(page.getByRole('button',{name:/Cart · 2 · ₹128\.00/})).toBeVisible();
+  await expect(page.locator('.sunny-cart')).toHaveCSS('background-image', /linear-gradient/);
+  await page.getByRole('button',{name:'Switch to dark mode'}).click();
+  await expect(picker).toHaveValue('large');
+  await expect(page.locator('.sunny-cart')).toHaveCSS('background-image', /linear-gradient/);
+  await expect(milk.locator('.catalog-cart-stepper button').first()).toHaveCSS('color','rgb(255, 255, 255)');
+});

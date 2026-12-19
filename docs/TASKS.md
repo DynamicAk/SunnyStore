@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-18 | Updated for CSV upserts and persistent import results.
+Last reviewed: 2026-12-19 | Updated for compact catalogue variant controls and the purple theme.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -94,3 +94,14 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Include stable product and variant IDs in the Products CSV export; keep prior CSV input aliases compatible.
 - [x] Local verification: all 46 unit tests (including 10 CSV regression tests) passed; production build passed. All 23 mobile browser regression tests passed, including upload, >4-second persistent summary, repeat update and error CSV download (temporary Chromium executable used without changing project dependencies).
 - [ ] Verify GitHub CI, Firebase emulator security tests and deployed behavior separately. No live store data or Cloudinary assets modified during testing.
+
+## Compact catalogue and purple theme — approved 2026-12-19
+
+- [x] Replace the shared blue accent with a purple gradient and light blue backgrounds with soft lavender; keep the dark theme and semantic order status colors.
+- [x] Remove separate multi-variant price/weight and Option label from catalogue cards; show them once in the native selector's closed face beside Add. Keep single-variant price/weight without a selector and retain offer/original prices.
+- [x] Add a small cart icon to Add; keep the Add and quantity stepper footprint equal, including loose products, and retain the selected variant through re-renders.
+- [x] Reduce card height and spacing; use soft shadows and retain responsive card alignment.
+- [x] Apply the purple gradient to the cart bar and lavender active navigation highlighting; align both PWA theme colors.
+- [x] Preserve cart calculations, product details, loose weight/budget controls, favourites, backend and owner operations. No database migration or production customer writes.
+- [x] Local verification: 46 unit tests passed, production build and JS syntax checks passed. Full mobile browser suite: 23 of 24 passed; the new test initially expected the pre-CSV demo price. Corrected its fixture to be independent of earlier CSV tests; four targeted browser tests (variant layout at 320–1024px, loose increments, theme and CSV summary) passed on rerun. All 24 passed across the runs. Temporary Chromium used without modifying project dependencies. Light and dark mobile layouts visually reviewed.
+- [ ] Verify GitHub CI, Firebase emulator checks and Netlify production deployment separately.

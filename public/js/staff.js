@@ -171,7 +171,7 @@ function applyOwnerTheme(dark) {
   themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
   themeToggle.setAttribute('aria-pressed', String(dark));
   themeToggle.replaceChildren(ownerIcon(dark ? 'moon' : 'sun'));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#172033' : '#2563EB');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#211a30' : '#7040cf');
 }
 themeToggle.addEventListener('click', () => {
   const dark = document.documentElement.dataset.customerTheme !== 'dark';
@@ -766,7 +766,7 @@ function analytics() {
           {
             label: 'Completed order value (₹)',
             data: data.map((row) => (row.value || 0) / 100),
-            backgroundColor: '#1757d2',
+            backgroundColor: '#7040cf',
           },
         ],
       },
