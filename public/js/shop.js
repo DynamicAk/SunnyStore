@@ -177,8 +177,37 @@ function add(product, v, quantity) {
   } else cart.push({ product: product.id, variant: v.id, quantity });
   saveCart();
 }
-// Reuse one decorative face across catalogue and detail renders.
-const jelly = el('span', { class: 'sunny-jelly', 'aria-hidden': 'true' }, el('span', {}));
+// One reusable, lightweight jelly-bag mascot; all artwork is local and decorative.
+const jelly = el('span', { class: 'sunny-jelly', 'aria-hidden': 'true', 'data-mood': 'sad' });
+jelly.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="jelly-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" class="jelly-top"/><stop offset=".62" class="jelly-middle"/><stop offset="1" class="jelly-bottom"/>
+    </linearGradient>
+    <radialGradient id="jelly-shine" cx=".28" cy=".15" r=".85">
+      <stop stop-color="#fff" stop-opacity=".85"/><stop offset=".45" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path class="jelly-handle" d="M21 22C13 1 52 1 43 22" fill="none" stroke="url(#jelly-fill)" stroke-width="9" stroke-linecap="round"/>
+  <path d="M21 16Q23 5 33 7" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="2" stroke-linecap="round"/>
+  <path class="jelly-body" d="M18 19Q32 14 46 19Q55 23 59 39Q65 58 47 60Q32 63 17 60Q-1 58 5 39Q9 23 18 19Z" fill="url(#jelly-fill)" stroke-width="1"/>
+  <path d="M18 20Q32 15 46 20Q55 24 59 39Q65 58 47 60Q32 63 17 60Q-1 58 5 39Q9 24 18 20Z" fill="url(#jelly-shine)"/>
+  <ellipse cx="17" cy="26" rx="6" ry="3" fill="#fff" opacity=".85" transform="rotate(-34 17 26)"/>
+  <path d="M10 36Q6 46 13 51M53 43Q56 52 49 55" stroke="#fff" stroke-opacity=".55" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="16" cy="45" rx="5.2" ry="3" fill="#f897bb"/><ellipse cx="48" cy="45" rx="5.2" ry="3" fill="#f897bb"/>
+  <g class="jelly-eyes" fill="#362248">
+    <g class="jelly-round-eyes"><ellipse cx="23" cy="36" rx="4.6" ry="5.2"/><ellipse cx="41" cy="36" rx="4.6" ry="5.2"/>
+      <circle cx="21.5" cy="34" r="1.5" fill="white"/><circle cx="39.5" cy="34" r="1.5" fill="white"/></g>
+    <g class="jelly-sad-eyes"><path d="M18 35Q23 35 28 31Q28 42 23 42Q18 42 18 35ZM36 31Q41 35 46 35Q46 42 41 42Q36 42 36 31Z"/>
+      <circle cx="21.5" cy="37" r="1.3" fill="white"/><circle cx="39.5" cy="37" r="1.3" fill="white"/></g>
+    <g class="jelly-star-eyes"><circle cx="23" cy="36" r="6"/><circle cx="41" cy="36" r="6"/>
+      <path d="M23 29 25 34 30 36 25 38 23 43 21 38 16 36 21 34ZM41 29 43 34 48 36 43 38 41 43 39 38 34 36 39 34Z" fill="#fff4a3"/></g>
+  </g>
+  <path class="jelly-sad-mouth" d="M27 48Q32 42 37 48" fill="none" stroke="#362248" stroke-width="2.4" stroke-linecap="round"/>
+  <path class="jelly-smile" d="M26 44Q32 51 38 44" fill="none" stroke="#362248" stroke-width="2.5" stroke-linecap="round"/>
+  <g class="jelly-grin"><path d="M25 43Q32 45 39 43Q39 55 32 55Q25 55 25 43Z" fill="#54263b"/><path d="M26 44Q32 46 38 44L37 47Q32 49 27 47Z" fill="white"/><ellipse cx="32" cy="51.5" rx="3" ry="2" fill="#ff8b9d"/></g>
+  <g class="jelly-sparkles" fill="#fff7ba"><path d="M6 8 8 13 13 15 8 17 6 22 4 17 0 15 4 13ZM56 3 58 8 63 10 58 12 56 17 54 12 49 10 54 8Z"/></g>
+</svg>`;
 const jellyVisibility = typeof IntersectionObserver === 'function'
   ? new IntersectionObserver(entries => {
       jelly.classList.toggle('visible', entries[entries.length - 1].isIntersecting);
@@ -191,7 +220,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function cartButton() {
-  const control = button('Cart · ' + cart.length + ' · ' + money(subtotal()), () => navigate('cart'), 'primary sunny-cart');
+  const amount = subtotal();
+  jelly.dataset.mood = amount >= 100000 ? 'golden' : amount >= 50000 ? 'excited' : amount > 0 ? 'happy' : 'sad';
+  const control = button('Cart · ' + cart.length + ' · ' + money(amount), () => navigate('cart'), 'primary sunny-cart');
   control.prepend(jelly);
   return control;
 }
@@ -250,8 +281,9 @@ function variantPicker(product) {
     'variant',
     product.variants.map((v) => [
       v.id,
-      (v.label ?? '') + ' · ' + compactMoney(price(v)) + (v.type === 'loose' ? ' / kg' : '') +
-        (v.offer != null && v.offer < v.price ? ' (was ' + compactMoney(v.price) + ')' : ''),
+      (v.label ?? '') + ' · ' +
+        (v.offer != null && v.offer < v.price ? 'was ' + compactMoney(v.price) + ' → ' : '') +
+        compactMoney(price(v)) + (v.type === 'loose' ? ' / kg' : ''),
     ]),
     product.variants.some(v => v.id === selectedId) ? selectedId : first.id,
   );
@@ -283,19 +315,23 @@ function variantPicker(product) {
       rounding = settings().rounding;
     const label = loose ? '/ kg' : (v.label ?? '');
     const hasOffer = v.offer != null && v.offer < v.price;
+    const formatPrice = inCatalogue ? compactMoney : money;
+    const original = hasOffer ? formatPrice(v.price) : '';
+    const actual = formatPrice(price(v));
+    const pricePair = el('span', { class: 'catalog-price-pair' + (hasOffer ? ' has-offer' : ''),
+      title: original ? original + ' → ' + actual : actual },
+      hasOffer ? el('del', {}, original) : null,
+      el('strong', {}, actual),
+    );
+    pricePair.style.setProperty('--price-chars', String(original.length + actual.length + 1));
     if (inCatalogue && multiple) {
       selectedSummary.replaceChildren(
-        el('span', { class: 'catalog-variant-weight' }, loose ? (v.label || 'Loose') : label),
-        el('strong', {}, compactMoney(price(v)) + (loose ? ' / kg' : '')),
-        ...(hasOffer ? [el('del', {}, compactMoney(v.price))] : []),
+        el('span', { class: 'catalog-variant-weight' }, loose ? (v.label || 'Loose') + ' / kg' : label),
+        pricePair,
       );
       compactVariant.title = picker.selectedOptions[0].textContent;
     } else {
-      currentPrice.replaceChildren(
-        el('strong', {}, inCatalogue ? compactMoney(price(v)) : money(price(v))),
-        ...(hasOffer ? [el('del', {}, inCatalogue ? compactMoney(v.price) : money(v.price))] : []),
-        el('span', {}, label),
-      );
+      currentPrice.replaceChildren(pricePair, el('span', {}, label));
     }
     form.classList.toggle('purchase-loose', loose);
     const weight = input('quantity', loose ? looseStart(v) : 1, {
@@ -1017,6 +1053,43 @@ themeToggle.addEventListener('click', () => {
   applyTheme(dark);
   try { localStorage.setItem('sunny.darkMode', JSON.stringify(dark)); } catch {}
 });
+// Install only through the browser's one-shot native PWA prompt.
+const installButton = el('button', { type:'button', class:'pwa-install', hidden:true,
+  'aria-label':'Install Sunny Store', title:'Install Sunny Store' },
+  roundedIcon('M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'));
+let installPrompt, installed = false;
+const standalone = window.matchMedia('(display-mode: standalone)');
+function syncInstallButton() {
+  installButton.hidden = !installPrompt || installed || standalone.matches || navigator.standalone === true;
+}
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+  syncInstallButton();
+});
+window.addEventListener('appinstalled', () => {
+  installed = true;
+  installPrompt = undefined;
+  syncInstallButton();
+});
+standalone.addEventListener?.('change', syncInstallButton);
+installButton.addEventListener('click', async () => {
+  const prompt = installPrompt;
+  if (!prompt) return;
+  installPrompt = undefined;
+  syncInstallButton();
+  try {
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    if (choice?.outcome === 'accepted') installed = true;
+  } catch {
+    notice('Installation is unavailable. Try Chrome’s menu and choose Install app.', 'warning');
+  } finally {
+    syncInstallButton();
+  }
+});
+document.querySelector('header .top .brand').after(installButton);
+syncInstallButton();
 document.querySelector('header .top').prepend(themeToggle);
 applyTheme(readLocal('sunny.darkMode', false));
 function customerNav() {

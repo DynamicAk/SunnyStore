@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-19 | Updated for compact catalogue variant controls and the purple theme.
+Last reviewed: 2026-12-20 | Updated for the PWA install control, horizontal discounts and animated jelly bag.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -105,3 +105,13 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Preserve cart calculations, product details, loose weight/budget controls, favourites, backend and owner operations. No database migration or production customer writes.
 - [x] Local verification: 46 unit tests passed, production build and JS syntax checks passed. Full mobile browser suite: 23 of 24 passed; the new test initially expected the pre-CSV demo price. Corrected its fixture to be independent of earlier CSV tests; four targeted browser tests (variant layout at 320–1024px, loose increments, theme and CSV summary) passed on rerun. All 24 passed across the runs. Temporary Chromium used without modifying project dependencies. Light and dark mobile layouts visually reviewed.
 - [ ] Verify GitHub CI, Firebase emulator checks and Netlify production deployment separately.
+
+## Compact discount prices, install action and jelly-bag companion — approved 2026-12-20
+
+- [x] Add a compact customer header download/install action beside the brand and before search. Capture and invoke the native one-shot installation prompt only when the browser provides it; hide in standalone mode and after installation. No automatic or silent install.
+- [x] Display the crossed-out original price left of the discounted price on one horizontal line in single-variant cards and the closed multi-variant selector. Keep variant selection native and include original/new amounts in the opened option text.
+- [x] Replace the cart jelly with an original glossy lavender-blue jelly-bag vector mascot, with rounded body, flexible-looking handle, rosy cheeks, and expressions calculated from the existing cart subtotal: zero sad, positive below ₹500 happy, ₹500 to below ₹1,000 excited with teeth, ₹1,000+ golden with sparkling eyes.
+- [x] Keep the fixed cart bar, 2-second blinking, idle jiggle, add bounce, and reduced-motion/visibility behavior. Recalculate on cart quantity changes and preserve existing prices, data, and calculations.
+- [x] Add browser coverage for horizontal discount layout at 320–1024px, mocked native install prompt and header fit, downward/upward mood transitions, and reduced motion.
+- Local verification: 46 unit tests and production build passed; four focused browser tests passed. Visually reviewed a 390px customer storefront using demo data. Full regression suite: all 26 browser tests passed (temporary Chromium executable; no project dependency changes).
+- [ ] Verify actual Chrome installation on an eligible Android device, GitHub CI, Firebase emulator tests and Netlify production deployment. The browser tests mock the install event and do not install an app on a real phone.

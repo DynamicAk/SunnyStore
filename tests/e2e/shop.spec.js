@@ -327,11 +327,11 @@ test('theme persists on reload and cart companion respects reduced motion', asyn
   await expect(page.getByRole('button',{name:'Switch to light mode'})).toBeVisible();
   const jelly = page.locator('.sunny-jelly');
   await page.emulateMedia({reducedMotion:'no-preference'});
-  await expect(jelly.locator('span')).toHaveCSS('animation-duration','2s');
+  await expect(jelly.locator('.jelly-eyes')).toHaveCSS('animation-duration','2s');
   await expect(jelly).toHaveCSS('animation-name','sunny-jiggle');
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(jelly).toHaveCSS('animation-name','none');
-  await expect(jelly.locator('span')).toHaveCSS('animation-name','none');
+  await expect(jelly.locator('.jelly-eyes')).toHaveCSS('animation-name','none');
 });
 
 test('customer and owner use equivalent multilingual and fuzzy product search', async ({page, context}) => {
@@ -505,6 +505,8 @@ test('compact variant dropdown stays beside fixed cart controls across mobile si
     const standard = milk.variants.find(v => v.id === 'standard');
     standard.price = 2800;
     delete standard.offer;
+    const rice = data.products.find(p => p.id === 'rice').variants[0];
+    rice.price = 10000; rice.offer = 8000;
     milk.variants.push({
       id: 'large', label: '1 L', type: 'packaged', price: 5600, offer: 5000, min: 1,
     });
@@ -529,6 +531,12 @@ test('compact variant dropdown stays beside fixed cart controls across mobile si
   await expect(face.locator('del')).toHaveText('₹56');
   for (const width of [320, 360, 390, 768, 1024]) {
     await page.setViewportSize({width,height:800});
+    for (const item of [face, rice.locator('.catalog-price')]) {
+      const old = await item.locator('del').boundingBox(), current = await item.locator('strong').boundingBox();
+      expect(old.x + old.width).toBeLessThanOrEqual(current.x + 1);
+      expect(Math.abs(old.y + old.height - current.y - current.height)).toBeLessThan(5);
+      expect(await item.locator('.catalog-price-pair').evaluate(node=>node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    }
     const left = await face.boundingBox(), right = await add.boundingBox();
     const card = await milk.boundingBox();
     expect(left.x + left.width).toBeLessThanOrEqual(right.x + 1);
@@ -555,4 +563,60 @@ test('compact variant dropdown stays beside fixed cart controls across mobile si
   await expect(picker).toHaveValue('large');
   await expect(page.locator('.sunny-cart')).toHaveCSS('background-image', /linear-gradient/);
   await expect(milk.locator('.catalog-cart-stepper button').first()).toHaveCSS('color','rgb(255, 255, 255)');
+});
+
+test('native PWA install button captures prompt, fits header and hides after installation', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  await page.evaluate(() => {
+    const event = new Event('beforeinstallprompt',{cancelable:true});
+    event.prompt = async () => { document.body.dataset.installPromptCalled = 'yes'; };
+    event.userChoice = Promise.resolve({outcome:'accepted'});
+    window.dispatchEvent(event);
+  });
+  const install = page.getByRole('button',{name:'Install Sunny Store'});
+  await expect(install).toBeVisible();
+  for (const width of [320,360,390,768,1024]) {
+    await page.setViewportSize({width,height:800});
+    const brand=await page.locator('header .brand').boundingBox();
+    const action=await install.boundingBox();
+    const search=await page.getByRole('searchbox',{name:'Search groceries'}).boundingBox();
+    expect(brand.x + brand.width).toBeLessThanOrEqual(action.x + 1);
+    expect(action.x + action.width).toBeLessThanOrEqual(search.x + 1);
+    expect(search.x + search.width).toBeLessThanOrEqual(width + 1);
+  }
+  await install.click();
+  await expect(page.locator('body')).toHaveAttribute('data-install-prompt-called','yes');
+  await expect(install).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  await expect(install).toBeHidden();
+});
+
+test('glossy jelly bag reacts up and down at cart subtotal thresholds', async ({page}) => {
+  await page.route('**/api/catalog', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const variant = data.products.find(p => p.id === 'milk').variants[0];
+    variant.price = 25000; delete variant.offer;
+    await route.fulfill({response,json:data});
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  const milk = product(page,'Milk'), bag = page.locator('.sunny-jelly');
+  await expect(bag).toHaveAttribute('data-mood','sad');
+  await milk.getByRole('button',{name:'Add to cart'}).click();
+  await expect(bag).toHaveAttribute('data-mood','happy');
+  const plus = milk.getByRole('button',{name:'Increase quantity'});
+  const minus = milk.getByRole('button',{name:'Decrease quantity'});
+  await plus.click();
+  await expect(bag).toHaveAttribute('data-mood','excited');
+  await plus.click(); await plus.click();
+  await expect(bag).toHaveAttribute('data-mood','golden');
+  await expect(bag.locator('.jelly-star-eyes')).toBeVisible();
+  await minus.click();
+  await expect(bag).toHaveAttribute('data-mood','excited');
+  await minus.click(); await minus.click();
+  await expect(bag).toHaveAttribute('data-mood','happy');
+  await minus.click();
+  await expect(bag).toHaveAttribute('data-mood','sad');
 });

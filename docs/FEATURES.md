@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-19 | Updated for compact catalogue variant controls and the purple theme.
+Last reviewed: 2026-12-20 | Updated for the PWA install control, horizontal discounts and animated jelly bag.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -12,14 +12,14 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | Shared English/Hindi/Hinglish alias, partial and typo-tolerant search; voice search where browser supports it | public/js/search.js, public/js/shop.js |
 | Category filters, product sorting, catalogue browsing and product details | public/js/shop.js |
 | Packaged and loose products, weight/quantity variants and budget-to-weight calculator | public/js/shop.js, public/js/search.js, server/store.js |
-| Compact product cards: single-variant weight and price or one combined multi-variant price/weight selector (no duplicate price row or Option label), alongside fixed-size Add and quantity controls; offer prices, original price display, cart and cart persistence | public/js/shop.js, public/css/store.css, server/store.js |
+| Compact product cards: single-variant weight and price or one combined multi-variant price/weight selector (no duplicate price row or Option label), alongside fixed-size Add and quantity controls; crossed-out original price on the left and current offer price on the right in one row, cart and cart persistence | public/js/shop.js, public/css/store.css, server/store.js |
 | Favourites and customer profile editing | public/js/shop.js, server/store.js |
 | Pickup/delivery checkout, preferred date/time, payment instructions, order totals and validation | public/js/shop.js, server/store.js |
 | My Orders, order status refresh, order history, receipt, repeat ordering and eligible cancellation | public/js/shop.js, server/store.js |
 | Store contact and manually opened WhatsApp links | public/js/shop.js, public/js/core.js |
 | Compact profile menu, responsive layout, shared purple-gradient primary/cart controls, lavender light and matching dark theme, active-navigation highlight | public/js/shop.js, public/css/store.css |
 
-Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons and cart companion remain unchanged.
+Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons remain unchanged. Discounted prices are horizontal on both single-variant cards and the closed multi-variant selector; the opened native option list describes the original and new price in text because native option styling is browser-controlled. The lightweight inline SVG jelly-bag companion uses the cart subtotal in paise: zero sad, positive below ₹500 smiling, ₹500 to below ₹1,000 grinning with teeth, ₹1,000 and above golden with sparkling eyes. The face updates as the cart increases or decreases, with a 2-second blink, idle jiggle and add bounce; background/offscreen and reduced-motion behavior is preserved.
 
 ## Owner application
 
@@ -61,7 +61,7 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 
 ## PWA, deployment and testing
 
-- Customer and owner installable PWA manifests and service workers; customer offline catalogue/cart and owner offline shell: public/static/.
+- Customer and owner installable PWA manifests and service workers; customer offline catalogue/cart and owner offline shell: public/static/. The customer header has a compact install/download button beside the brand that appears only when the browser supplies an eligible native install prompt. It invokes that prompt directly from the tap and is hidden in standalone mode and after installation. Browser confirmation is required; browsers that do not supply a prompt retain their ordinary browser-menu installation flow (public/js/shop.js, public/css/store.css).
 - Automated build and checks: .github/workflows/checks.yml, vite.config.js, netlify.toml.
 - Unit, browser and Firebase emulator security tests: tests/.
 - Secrets are configured outside client bundles; see .env.example and README.md. Do not document live credentials or customer data.
