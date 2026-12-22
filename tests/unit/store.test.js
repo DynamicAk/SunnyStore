@@ -203,3 +203,26 @@ describe('owner product visibility and permanent deletion', () => {
     expect(catalog(f.state()).products[0].id).toBe('rice');
   });
 });
+
+
+describe('customer storefront view', () => {
+  it('defaults to catalogue and only allows owner to persist supported views without changing products', () => {
+    const f = fixture();
+    expect(catalog(f.state()).settings.customerProductView).toBe('catalogue');
+    expect(catalog({...f.state(),shopSettings:{customerProductView:'invalid'}}).settings.customerProductView).toBe('catalogue');
+    const before = structuredClone(f.state().products);
+    expect(() => f.apply(customer,'settings',{customerProductView:'individual'})).toThrow('Access denied');
+    expect(() => f.apply(owner,'settings',{customerProductView:'grid'})).toThrow('Invalid customer product view');
+    f.apply(owner,'settings',{customerProductView:'individual'});
+    expect(catalog(f.state()).settings.customerProductView).toBe('individual');
+    expect(dashboard(f.state(),customer).customerProductView).toBe('individual');
+    expect(dashboard(f.state(),owner).shopSettings.customerProductView).toBe('individual');
+    f.apply(owner,'settings',{hours:'Test hours'});
+    expect(catalog(f.state()).settings.customerProductView).toBe('individual');
+    expect(f.state().products).toEqual(before);
+    expect(catalog(f.state()).products[0].variants).toHaveLength(2);
+    f.apply(owner,'settings',{customerProductView:'catalogue'});
+    expect(catalog(f.state()).settings.customerProductView).toBe('catalogue');
+    expect(f.state().products).toEqual(before);
+  });
+});

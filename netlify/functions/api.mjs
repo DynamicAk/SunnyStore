@@ -2,7 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
-import { catalog, dashboard, roleFor, requireThat } from '../../server/store.js';
+import { catalog, dashboard, roleFor, requireThat, customerProductView } from '../../server/store.js';
 import { transact, transactState } from '../../server/firebase-store.js';
 import { migrateLegacyImages, reserveRetiredAssets, finishRetiredAssets } from '../../server/legacy-image-migration.js';
 import { destroyRetiredAsset } from '../../server/retired-image-cleanup.js';
@@ -149,13 +149,15 @@ export default async (request, context) => {
         if (identity.provider === 'anonymous') {
           const index = await db.child('customerOrders/' + identity.uid).get();
           const ids = Object.values(index.val() || {});
-          const [orders, profile, favourites] = await Promise.all([
+          const [orders, profile, favourites, view] = await Promise.all([
             Promise.all(ids.map((id) => db.child('orders/' + id).get())),
             db.child('customers/' + identity.uid).get(),
             db.child('favourites/' + identity.uid).get(),
+            db.child('shopSettings/customerProductView').get(),
           ]);
           return json({
             role: 'customer',
+            customerProductView: customerProductView({ customerProductView: view.val() }),
             profile: profile.val(),
             orders: orders.map((o) => o.val()).filter((o) => o?.uid === identity.uid),
             favourites: Object.values(favourites.val() || {}),

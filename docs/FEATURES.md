@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-22 | Compact customer size options and category/price filters.
+Last reviewed: 2026-12-22 | Owner-controlled customer storefront display modes.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -21,12 +21,18 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 
 Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons remain unchanged. Discounted prices remain horizontal on single-variant cards and the unchanged closed multi-variant selector. Opening the catalogue selector shows a compact scrollable dialog with only weight and current selling price, lowest to highest (loose prices per kg). The product detail native selector is unchanged. The icon beside the result count opens a compact modal with scrollable category choices, optional INR minimum and maximum, Apply and Reset. Price filters match any available variant selling price (per kg for loose items), combine with search, category chips, sorting and favourites, and use the existing local catalogue without extra API reads. Existing selected variants and cart quantities are retained. The lightweight inline SVG jelly-bag companion uses the cart subtotal in paise: zero sad, positive below ₹500 smiling, ₹500 to below ₹1,000 grinning with teeth, ₹1,000 and above golden with sparkling eyes. The face updates as the cart increases or decreases, with a 2-second blink, idle jiggle and add bounce; background/offscreen and reduced-motion behavior is preserved.
 
+### Customer storefront display mode
+
+- The owner-only dashboard Quick Actions toggle saves a global `shopSettings.customerProductView` preference: Catalogue (default) or Individual. Catalogue keeps the existing customer product card and size/price dropdown; Individual renders each enabled variant as a separate card with its own weight, current/old price and fixed Add/quantity controls. Every card reuses its parent product image, category and IDs; no extra product/variant records or images are created.
+- Customer search, category/price filters, sorting and displayed counts operate on the chosen display units; individual price filtering matches each variant's effective price, including loose per-kg rates. Existing cart and product-level favourites keep their IDs. Opening an individual card preselects its variant in the existing detail view.
+- Public catalogue responses include the mode, and existing customer account refreshes read the one small setting so open customer sessions catch up on foreground/periodic sync (normally up to 3 minutes while online). Cached/offline clients retain their last known mode. The demo preview shares only this preference across tabs of the same browser, not real store data. Owner product-management cards, editing and CSV behavior are unchanged.
+
 ## Owner application
 
 | Implemented feature | Main implementation |
 | --- | --- |
 | Password sign-in and owner-only role checks; no separate admin interface | public/owner/index.html, public/js/staff.js, netlify/functions/api.mjs, server/store.js |
-| Dashboard, order counts, refresh and optional new-order sound | public/js/staff.js |
+| Dashboard, order counts, header refresh and optional new-order sound, Customer View quick-action toggle | public/js/staff.js, public/css/store.css, server/store.js |
 | Simplified order controls: Accept, Reject, Mark Completed; synchronized order status | public/js/staff.js, public/js/shop.js, server/store.js |
 | Order summaries with customer/order details, status colors and formatted WhatsApp message | public/js/staff.js, public/css/store.css, public/js/core.js |
 | Product creation/editing, images, variants, loose/packaged types, offer prices, reversible customer visibility and confirmed permanent deletion | public/js/staff.js, server/store.js |

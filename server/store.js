@@ -17,7 +17,9 @@ export const DEFAULTS = {
   delivery: true,
   pickup: true,
   rounding: 5,
+  customerProductView: 'catalogue',
 };
+export const customerProductView = settings => settings?.customerProductView === 'individual' ? 'individual' : 'catalogue';
 const staff = (role) => role === 'owner';
 const items = (value) => Object.values(value || {});
 const clean = (value, max = 200) =>
@@ -98,6 +100,7 @@ export function catalog(db, cloud) {
       'logo',
     ]),
   };
+  settings.customerProductView = customerProductView(db.shopSettings);
   const categories = items(withOther(db.categories))
     .filter((c) => c.enabled)
     .sort((a, b) => a.position - b.position).map(({image,...category})=>category);
@@ -119,6 +122,7 @@ export function dashboard(db, identity, cloud) {
   if (role === 'customer')
     return {
       role,
+      customerProductView: customerProductView(db.shopSettings),
       profile: db.customers?.[identity.uid],
       orders: items(db.customerOrders?.[identity.uid])
         .map((id) => db.orders?.[id])
@@ -309,6 +313,10 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     record = target;
     customerNotice = target;
   } else if (action === 'settings') {
+    if (input.customerProductView !== undefined) {
+      requireThat(['catalogue', 'individual'].includes(input.customerProductView), 'Invalid customer product view');
+      db.shopSettings.customerProductView = input.customerProductView;
+    }
     for (const field of ['name', 'location', 'hours', 'phone', 'whatsapp', 'upi', 'announcement'])
       if (input[field] !== undefined)
         db.shopSettings[field] = clean(input[field], field === 'announcement' ? 300 : 100);

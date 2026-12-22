@@ -50,6 +50,12 @@ const subtotal = () =>
 const formButton = (label) => el('button', { class: 'primary', type: 'submit' }, label);
 const textArea = (name, value = '') => el('textarea', { name, maxlength: 500 }, value);
 const settings = () => catalog.settings;
+const customerProductView = () => (account?.customerProductView ?? settings()?.customerProductView) === 'individual' ? 'individual' : 'catalogue';
+function cacheCatalogue() {
+  if (account?.customerProductView) catalog.settings.customerProductView = customerProductView();
+  try { localStorage.setItem('sunny.catalog', JSON.stringify(catalog)); } catch {}
+}
+
 const active = (o) => !['completed', 'cancelled', 'rejected'].includes(o.status);
 function saveCart() {
   localStorage.setItem('sunny.cart', JSON.stringify(cart));
@@ -70,6 +76,7 @@ async function refreshAccount() {
     const next = await api('dashboard');
     if (version !== favouriteVersion && account) next.favourites = account.favourites;
     account = next;
+    if ((loaded || catalog.products.length) && settings().customerProductView !== customerProductView()) cacheCatalogue();
     const session = await authSession();
     if (!watching && session.watch) {
       watching = true;
@@ -146,7 +153,7 @@ async function loadCatalog() {
   const fresh = await api('catalog');
   catalog = fresh;
   loaded = true;
-  localStorage.setItem('sunny.catalog', JSON.stringify(fresh));
+  cacheCatalogue();
   const filtered = cart.filter((line) => variant(line));
   if (filtered.length !== cart.length) {
     cart = filtered;
@@ -464,7 +471,7 @@ function openProduct(product) {
   selectedProductId = product.id;
   catalogueScroll = window.scrollY;
   detailImageIndex = 0;
-  detailVariantId = undefined;
+  detailVariantId = customerProductView() === 'individual' && product.variants.length === 1 ? product.variants[0].id : undefined;
   navigate('product');
 }
 function backToCatalogue() {
@@ -490,7 +497,7 @@ function productImage(product, src, lazy = true) {
 }
 function productCard(product) {
   const imageLink = el('button', { type: 'button', class: 'product-image-link', 'aria-label': 'View details for ' + titleCase(product.name), onclick: () => openProduct(product) }, productImage(product, product.images?.[0]));
-  return el('article', { class: 'card catalog-card' },
+  return el('article', { class: 'card catalog-card', 'data-product-id':product.id, 'data-variant-id':product.variants.length === 1 ? product.variants[0].id : null },
     el('div', { class: 'catalog-media' }, imageLink, productFavourite(product)),
     el('div', { class: 'catalog-card-body' },
       el('h2', {}, el('button', { type: 'button', class: 'product-name-link', onclick: () => openProduct(product) }, titleCase(product.name))),
@@ -585,13 +592,15 @@ function shop() {
   function show() {
     const matchesQuery = createMatcher(query);
     const categoryNames = new Map(catalog.categories.map(c => [c.id, c.name]));
-    const products = catalog.products.filter(
-      (p) =>
-        (!category || p.category === category) &&
-        (!hasPriceFilter() || p.variants.some(priceMatches)) &&
-        (!onlyFavourites || isFavourite(p.id)) &&
-        matchesQuery(p, categoryNames.get(p.category)),
-    );
+    const individual = customerProductView() === 'individual';
+    const visible = catalog.products.filter(p => (!category || p.category === category) &&
+        (!onlyFavourites || isFavourite(p.id)));
+    const products = individual
+      ? visible.flatMap(p => p.variants.filter(v => (!hasPriceFilter() || priceMatches(v)) &&
+          matchesQuery({...p, name:p.name+' '+(v.label || '')}, categoryNames.get(p.category)))
+          .map(v => ({...p, variants:[v]})))
+      : visible.filter(p => (!hasPriceFilter() || p.variants.some(priceMatches)) &&
+          matchesQuery(p, categoryNames.get(p.category)));
     const from = (p) => Math.min(...p.variants.map(price));
     if (sort === 'name') products.sort((a, b) => a.name.localeCompare(b.name));
     if (sort === 'low' || sort === 'high')
@@ -1203,6 +1212,7 @@ function customerNav() {
 function render() {
   document.querySelector('header .header-search')?.remove();
   root.dataset.view = page;
+  root.dataset.productView = customerProductView();
   const branding = settings();
   document
     .querySelector('.brand')
@@ -1233,6 +1243,14 @@ function refreshViewSafely() {
   if (profileDrawer.open || document.querySelector('.catalogue-popup[open]') || focused?.matches('input, textarea, select') || page === 'details' || page === 'checkout') return;
   render();
 }
+document.addEventListener('focusout', () => {
+  if (page === 'shop' && root.dataset.productView !== customerProductView())
+    setTimeout(refreshViewSafely, 0);
+});
+document.addEventListener('close', () => {
+  if (page === 'shop' && root.dataset.productView !== customerProductView())
+    setTimeout(refreshViewSafely, 0);
+}, true);
 loading = true;
 render();
 if (page === 'shop') loadAccountView();
@@ -1250,7 +1268,7 @@ async function syncOrders() {
     const previous = JSON.stringify([account.orders, account.favourites]);
     await refreshAccount();
     const changed = previous !== JSON.stringify([account.orders, account.favourites]);
-    if (changed) refreshViewSafely();
+    if (changed || (page === 'shop' && root.dataset.productView !== customerProductView())) refreshViewSafely();
   } catch {
     /* The last successfully loaded order history remains visible. */
   }

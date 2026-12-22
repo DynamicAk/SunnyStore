@@ -86,6 +86,7 @@ This diagram shows the current simplified UI. Older revision, cancellation-resol
 ### Customer application
 
 - Guest-first browsing, anonymous Firebase identity, optional saved contact details and editable customer profile without a customer password or OTP.
+- Owner-controlled customer storefront modes: Catalogue (one card with size/price dropdown) or Individual (one card per enabled variant with the same parent image, stable IDs and own price). The owner dashboard quick action persists the preference via settings; owner product management is unchanged. Customer account refreshes pick up changes without duplicating catalogue data.
 - Mobile-first product catalogue, category chips and compact category/price-range filters beside the product count, product name/keyword/description/category search, alphabetical and price sorting, product detail views and image fallback. Filters match any available current pack or per-kg price without extra API calls.
 - Shared English, Hindi and Hinglish grocery aliases, partial word matching, one-edit typo tolerance and browser-supported voice search.
 - Packaged products with selectable sizes; loose products with per-kg prices, grams, minimum weights, configurable weight rounding, compact 250 g increments and a weight/budget calculator.
@@ -191,7 +192,7 @@ Realtime Database uses a denormalized JSON tree. The app stores integer paise fo
 | --- | --- |
 | `products/{productId}` | Name, category, keywords, description, images, visibility/deletion flags and nested variants (prices, offers, type, label, weight rules). |
 | `categories/{categoryId}` | Category name, position and enabled flag; fixed Other fallback. |
-| `shopSettings` | Public-facing configuration plus order availability/rounding settings; explicitly selected for public responses. |
+| `shopSettings` | Public-facing configuration plus order availability/rounding and customer display mode; explicitly selected for public responses. |
 | `customers/{uid}` | Customer contact/address and consent timestamp. |
 | `favourites/{uid}/{productId}` | Customer saved-product lookup. |
 | `orders/{orderId}` | Customer-linked order snapshot, computed line prices, fulfilment/payment details, status and timestamps. |

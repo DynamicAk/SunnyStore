@@ -155,4 +155,14 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [ ] Verify GitHub browser CI and Netlify preview on mobile. No production data or assets touched.
 
 - [x] Correct owner action menu positioning to open upward when space below is insufficient, keeping Delete Product accessible above the fixed navigation.
-- [ ] Re-run CI browser regression for the menu fix.
+- CI verification: [run 51114231945](https://github.com/DynamicAk/SunnyStore/actions/runs/51114231945) succeeded for 22aa6da, including the owner menu fix.
+
+
+## Owner-controlled customer product views — 2026-12-22
+
+- [x] Relocate dashboard-only refresh and order sound controls to the owner header; insert a compact Customer View mode toggle between Add Product and View Orders.
+- [x] Persist validated owner-only Catalogue/Individual preference via the existing settings API; default to Catalogue for older databases. Publish only the mode in public catalogue and customer account responses, using existing account refresh scheduling to update online customers.
+- [x] Render one card per available variant in Individual mode, with inherited product images, original stable IDs, prices and existing cart/favourite behavior. Preserve the original grouped Catalogue mode, selected detail variant, owner product management, checkout and CSV semantics.
+- [x] Add unit and browser coverage for owner-only setting validation, view switches, unchanged records/owner rows, variant prices and images, cart persistence, filters and detail selection.
+- Local verification: 51 unit tests, production build and JS syntax checks passed. Browser tests await GitHub CI because local Chromium is unavailable. No production record, credential or image changed.
+- [ ] Verify browser CI and Netlify preview for the new mode; production rollout requires separate approval.

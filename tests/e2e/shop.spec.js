@@ -219,6 +219,7 @@ test('owner order controls appear without duplicate overview or inventory', asyn
   const page = await signIn(context, true);
   const nav = page.getByRole('navigation', { name: 'Owner mobile navigation' });
   const controls = page.getByRole('group', { name: 'Order controls' });
+  await expect(page.locator('header').getByRole('group', { name:'Order controls' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Order overview' })).toHaveCount(0);
   await expect(page.getByText('Pending orders', { exact: true })).toBeVisible();
   await expect(page.getByText('Accepted orders', { exact: true })).toBeVisible();
@@ -716,4 +717,81 @@ test('compact product filters combine scrollable categories and current price ra
   await popup.getByRole('button',{name:'Reset',exact:true}).click();
   await expect(page.locator('.catalog-count')).toHaveText('2 products');
   await expect(trigger).toHaveAttribute('data-active','false');
+});
+
+
+test('owner switches customer storefront mode without changing the owner catalogue or product identities', async ({page,context}) => {
+  const owner=await signIn(context,true);
+  const headers={'x-demo-role':'owner'};
+  const seed=await owner.request.post('/api/importProducts',{headers,data:{rows:[
+    {name:'View Mode Test',category:'Dairy',type:'packaged',size:'100g',price:'10',offer:'9'},
+    {name:'View Mode Test',category:'Dairy',type:'packaged',size:'500g',price:'78',offer:'70'},
+  ]}});
+  expect(seed.ok()).toBe(true);
+  expect((await seed.json()).added).toBe(2);
+  const mode=owner.locator('.customer-view-toggle');
+  await expect(mode).toHaveAttribute('data-mode','catalogue');
+  const quick=owner.locator('.staff-quick-actions');
+  await expect(quick.locator(':scope > button')).toHaveCount(3);
+  const catalogueData=async()=> (await (await owner.request.get('/api/catalog')).json()).products.find(p=>p.name==='View Mode Test');
+  const original=await catalogueData();
+  expect(original.variants).toHaveLength(2);
+  const nav=owner.getByRole('navigation',{name:'Owner mobile navigation'});
+  await nav.getByRole('button',{name:'Products',exact:true}).click();
+  await owner.getByRole('searchbox').fill('View Mode Test');
+  const ownerRow=owner.locator('#owner-product-results article').filter({hasText:'View Mode Test'});
+  await expect(ownerRow).toHaveCount(1);
+  await nav.getByRole('button',{name:'Dashboard',exact:true}).click();
+  await page.route('**/api/catalog',async route=>{
+    const response=await route.fetch(),data=await response.json();
+    data.products.find(p=>p.id===original.id).images=['/icons/sunny-192.png'];
+    await route.fulfill({response,json:data});
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  const search=page.getByRole('searchbox',{name:'Search groceries'});
+  await search.fill('View Mode Test');
+  const cards=page.locator('.catalog-card[data-product-id="'+original.id+'"]');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('.catalog-variant-trigger')).toBeVisible();
+  await cards.getByRole('button',{name:'Add to cart'}).click();
+  await mode.click();
+  await expect(mode).toHaveAttribute('data-mode','individual');
+  await page.reload();
+  await search.fill('View Mode Test');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.locator('.catalog-variant-trigger')).toHaveCount(0);
+  await expect(cards.locator('img.product-image')).toHaveCount(2);
+  for (const img of await cards.locator('img.product-image').all()) await expect(img).toHaveAttribute('src','/icons/sunny-192.png');
+  const first=cards.filter({hasText:'100g'}), second=cards.filter({hasText:'500g'});
+  await expect(first).toHaveCount(1);
+  await expect(second).toHaveCount(1);
+  await expect(first.locator('.catalog-price-pair strong')).toHaveText('₹9');
+  await expect(second.locator('.catalog-price-pair strong')).toHaveText('₹70');
+  await expect(second.locator('.catalog-price-pair del')).toHaveText('₹78');
+  await expect(cards.locator('.catalog-cart-stepper')).toHaveCount(1);
+  await second.locator('.product-image-link').click();
+  const large=original.variants.find(v=>v.label==='500g');
+  await expect(page.locator('select[name="variant"]')).toHaveValue(large.id);
+  await page.getByRole('button',{name:'← Back'}).click();
+  const trigger=page.getByRole('button',{name:'Filter products'});
+  await trigger.click();
+  const popup=page.getByRole('dialog',{name:'Product filters'});
+  await popup.getByLabel('Min',{exact:true}).fill('50');
+  await popup.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText('500g');
+  await nav.getByRole('button',{name:'Products',exact:true}).click();
+  await owner.getByRole('searchbox').fill('View Mode Test');
+  await expect(ownerRow).toHaveCount(1);
+  expect(await catalogueData()).toEqual(original);
+  await nav.getByRole('button',{name:'Dashboard',exact:true}).click();
+  await expect(mode).toHaveAttribute('data-mode','individual');
+  await mode.click();
+  await expect(mode).toHaveAttribute('data-mode','catalogue');
+  await page.reload();
+  await search.fill('View Mode Test');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('.catalog-variant-trigger')).toBeVisible();
+  await expect(page.getByRole('button',{name:/Cart · 1/})).toBeVisible();
 });

@@ -1693,3 +1693,17 @@ header .top .pwa-install:hover { background:var(--sunny-active); }
   .catalog-heading-actions { gap:4px; }
   #app[data-view="shop"] .catalog-filter-trigger { width:30px; height:30px; min-height:30px; }
 }
+
+/* Dashboard controls stay in the header; the customer mode switch never alters owner product rows. */
+.owner-interface header .owner-order-controls { margin:0 0 0 auto; gap:5px; flex:none; }
+.owner-interface header .owner-icon-action { width:36px; min-height:36px; padding:5px; }
+.owner-interface .staff-quick-actions { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:6px; align-items:stretch; }
+.owner-interface .staff-quick-actions > button { min-width:0; padding:6px; font-size:.88rem; white-space:normal; }
+.owner-interface .customer-view-toggle { display:grid; justify-items:center; align-content:center; gap:2px; min-width:70px; padding:4px 6px; color:var(--sunny-ink); line-height:1.1; }
+.customer-view-toggle svg { width:19px; height:19px; }
+.customer-view-toggle span { font-size:.77rem; font-weight:700; }
+.customer-view-toggle small { font-size:.61rem; }
+@media(max-width:360px) {
+  .owner-interface header .top:has(.owner-order-controls) .brand { font-size:.96rem; }
+  .owner-interface .staff-quick-actions > button { font-size:.77rem; }
+}

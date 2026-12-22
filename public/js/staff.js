@@ -156,6 +156,8 @@ function ownerIcon(name) {
     refresh: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
     sound: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9a4 4 0 0 1 0 6', 'M19 6a8 8 0 0 1 0 12'],
     mute: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9l6 6', 'M22 9l-6 6'],
+    catalogue: ['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
+    individual: ['M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12'],
     profile: ['M4 21v-2a8 8 0 0 1 16 0v2', 'M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0'],
   };
   for (const d of paths[name]) {
@@ -208,6 +210,7 @@ function ownerOrderControls() {
 }
 function signIn() {
   root.dataset.staffView = 'signin';
+  document.querySelector('header .owner-order-controls')?.remove();
   if (session.preview) {
     root.replaceChildren(panel('Development demo — mock data only', button('Enter owner demo', run(async () => { await session.signIn('owner@demo.invalid', ''); await refresh(); }), 'primary')));
     return;
@@ -930,6 +933,27 @@ function owner() {
     ),
   ];
 }
+let changingCustomerView = false;
+function customerViewButton() {
+  const mode = state.shopSettings?.customerProductView === 'individual' ? 'individual' : 'catalogue';
+  const next = mode === 'catalogue' ? 'individual' : 'catalogue';
+  return el('button', {type:'button', class:'secondary customer-view-toggle', disabled:changingCustomerView,
+    'aria-label':'Customer view: '+mode+'. Switch to '+next, title:'Change how customers browse products',
+    'data-mode':mode, onclick:run(async () => {
+      if (changingCustomerView) return;
+      changingCustomerView = true;
+      try {
+        await api('settings', {customerProductView:next});
+        if (state) {
+          state.shopSettings = {...state.shopSettings,customerProductView:next};
+          notice('Customer view: '+titleCase(next),'success');
+        }
+      } finally {
+        changingCustomerView = false;
+        if (state && tab === 'Dashboard') render();
+      }
+    })}, ownerIcon(mode), el('span', {}, titleCase(mode)),el('small',{},'Customer view'));
+}
 function dashboard() {
   const orders = overview();
   const metric = (label, value) => el('div', { class: 'panel staff-metric' },
@@ -943,7 +967,7 @@ function dashboard() {
       metric('Awaiting confirmation', orders.filter(o => o.status === 'revision').length)),
     el('section', { class: 'panel stack' }, el('h2', {}, 'Quick actions'),
       el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products', true), 'primary'),
-        button('View orders', () => go('Orders')))),
+        customerViewButton(), button('View orders', () => go('Orders')))),
     el('h2', {}, 'Recent orders'),
     ...orders.slice(0, 5).map(orderView),
     orders.length ? null : el('p', {}, 'No orders yet.'),
@@ -993,6 +1017,8 @@ function render() {
     const header = document.querySelector('header .top');
     if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; }
     header.querySelector('.header-search')?.remove();
+    header.querySelector('.owner-order-controls')?.remove();
+    if (tab === 'Dashboard') header.append(ownerOrderControls());
     if (['Products','Categories'].includes(tab)) header.append(ownerHeaderSearch());
 
     ownerMenu.append(
@@ -1050,7 +1076,7 @@ function render() {
       el(
         'section',
         { class: 'workspace-content', 'aria-label': tab },
-        ownerPage ? (tab === 'Dashboard' ? ownerOrderControls() : null) : el(
+        ownerPage ? null : el(
           'section',
           { class: 'panel dashboard-status' },
           el('p', { id: 'live-counts', 'aria-live': 'polite' }),
@@ -1088,6 +1114,7 @@ function showOwnerOffline() {
   state = undefined; pages = {}; known.clear(); openedOrder = undefined;
   if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; }
   document.querySelector('header .header-search')?.remove();
+  document.querySelector('header .owner-order-controls')?.remove();
   root.dataset.staffView = 'offline';
   root.replaceChildren(panel('You are offline', el('p', {role:'status'}, 'Reconnect to sign in and manage orders, products or customer records. No private records are available offline.'),
     el('a', {class:'owner-entry-link', href:'/'}, 'Back to shopping')));
