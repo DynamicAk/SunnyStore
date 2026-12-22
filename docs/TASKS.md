@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-22 | Compact customer size options and category/price filters.
+Last reviewed: 2026-12-23 | Compact owner dashboard.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -165,4 +165,35 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Render one card per available variant in Individual mode, with inherited product images, original stable IDs, prices and existing cart/favourite behavior. Preserve the original grouped Catalogue mode, selected detail variant, owner product management, checkout and CSV semantics.
 - [x] Add unit and browser coverage for owner-only setting validation, view switches, unchanged records/owner rows, variant prices and images, cart persistence, filters and detail selection.
 - Local verification: 51 unit tests, production build and JS syntax checks passed. Browser tests await GitHub CI because local Chromium is unavailable. No production record, credential or image changed.
-- [ ] Verify browser CI and Netlify preview for the new mode; production rollout requires separate approval.
+- [x] CI and Netlify preview passed for 04fbd29 ([run 51118842863](https://github.com/DynamicAk/SunnyStore/actions/runs/51118842863)); 51 unit and 29 browser tests plus emulator security checks. PR #7 merged into main with owner approval. Production behavior not independently verified.
+
+
+## Local owner product image editor — 2026-12-22
+
+- [x] Show compact thumbnail, Edit and Remove actions for saved images, new file selections and camera photos.
+- [x] Add browser-only crop margin controls, live brightness, plain-background removal/tolerance, Reset, Cancel and Apply.
+- [x] Keep edited files in the product form, preserve image order and the three-image limit, and upload only changed/new files when Save product is clicked. Preserve existing signed WebP compression and unchanged image URLs; do not overwrite/delete remote assets.
+- [x] Add unit coverage for cropping, edge-connected background removal, brightness and file validation; add browser tests for local/cancel/apply and replacement upload with mocked provider.
+- Local verification: 55 unit tests and production build passed. Browser tests pending GitHub CI (local Chromium unavailable). No real provider uploads or production data touched.
+- [ ] Verify CI and staging CORS/editing against an actual Cloudinary product image; no live production asset writes without owner approval.
+
+
+- [x] Image editor CI passed: [run 51132104265](https://github.com/DynamicAk/SunnyStore/actions/runs/51132104265), 55 unit tests, 31 browser tests and emulator security checks. Netlify preview succeeded; live image-provider CORS remains unverified.
+
+## Owner order history filters — 2026-12-22
+
+- [x] Add compact filter button and scrollable dialog for status, IST date range, fulfilment, name and mobile number, with combined filters and Reset. Keep active orders unchanged.
+- [x] Implement owner-only POST filtering across indexed historical orders with bounded reads, stable cursors and safe handling of sparse pages; preserve existing records and clear search inputs at sign-out/offline.
+- [x] Add date-boundary, invalid-input, combination and sparse/equal-time pagination unit tests, plus browser coverage of all five filters, reset, active orders and denied customer requests using synthetic data.
+- Local verification: 60 unit tests and production build passed. Browser and Firebase emulator CI pending; local Chromium unavailable. No production records changed.
+
+
+- Order history verification: [CI run 51134714270](https://github.com/DynamicAk/SunnyStore/actions/runs/51134714270) passed (60 unit tests, browser suite, Firebase emulator) and Netlify preview succeeded.
+
+## Compact owner dashboard — 2026-12-23
+
+- [x] Remove Pending and Awaiting Confirmation dashboard metric boxes; retain Accepted and Completed side by side at all widths, with purple and green accents in both themes.
+- [x] Filter Recent Orders before selecting the existing five most recent entries to show only accepted orders; show an empty-state message when none are accepted. Keep pending/revision orders in Orders and completed/rejected/cancelled in filtered history.
+- [x] Change Categories footer icon to a four-square grid while retaining the Products package icon.
+- [x] Adapt browser tests for the new pending-order entry point and add assertions for accepted-only recent orders, both counters and distinct navigation icons.
+- Local verification: 60 unit tests, syntax and production build passed. Browser CI, emulator and deploy preview pending; no production data modified.

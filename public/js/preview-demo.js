@@ -1,4 +1,5 @@
 import { catalog, dashboard, mutate, DEFAULTS } from '../../server/store.js';
+import { demoOrderHistory } from '../../server/order-history.js';
 const key = 'sunny-preview-mock-v1';
 const viewKey = 'sunny-preview-customer-view-v1';
 const seed = () => ({
@@ -43,6 +44,10 @@ export async function mockApi(action, data, role) {
   const identity = { uid: role, provider: role === 'customer' ? 'anonymous' : 'password' };
   if (!['owner','customer'].includes(role)) throw Error('Sign in to the demo first.');
   if (name === 'dashboard') return dashboard(state, identity);
+  if(name==='orderHistory'){
+    if(role!=='owner')throw Error('Owner access required');
+    return demoOrderHistory(state.orders,data);
+  }
   if (name === 'staffPage') {
     if (!['owner'].includes(role)) throw Error('Staff access required');
     const kind = url.searchParams.get('kind'), cursor = url.searchParams.get('cursor');

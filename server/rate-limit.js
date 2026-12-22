@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 // Fixed one-minute windows. A single transaction per request, outside /store
 // so counters never enter customer backups or contend with order transactions.
 export const DEFAULT_LIMITS = Object.freeze({
-  catalog: 120, dashboard: 60, staffPage: 60, place: 10, favourite: 90,
+  catalog: 120, dashboard: 60, staffPage: 60, orderHistory: 40, place: 10, favourite: 90,
   saveProfile: 15, upload: 30, backup: 3, restore: 2, mutation: 40, read: 60,
 });
 export function bucketFor(action, method) {

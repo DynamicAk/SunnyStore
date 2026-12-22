@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-22 | Owner-controlled customer storefront display modes.
+Last reviewed: 2026-12-23 | Compact owner dashboard.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -32,8 +32,9 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | Implemented feature | Main implementation |
 | --- | --- |
 | Password sign-in and owner-only role checks; no separate admin interface | public/owner/index.html, public/js/staff.js, netlify/functions/api.mjs, server/store.js |
-| Dashboard, order counts, header refresh and optional new-order sound, Customer View quick-action toggle | public/js/staff.js, public/css/store.css, server/store.js |
+| Dashboard with Accepted/Completed counters, accepted-only recent orders, header refresh and optional new-order sound, Customer View quick-action toggle | public/js/staff.js, public/css/store.css, server/store.js |
 | Simplified order controls: Accept, Reject, Mark Completed; synchronized order status | public/js/staff.js, public/js/shop.js, server/store.js |
+| Order history filters: status, IST date range, pickup/delivery, customer name, mobile number | public/js/staff.js, public/css/store.css, server/order-history.js, netlify/functions/api.mjs |
 | Order summaries with customer/order details, status colors and formatted WhatsApp message | public/js/staff.js, public/css/store.css, public/js/core.js |
 | Product creation/editing, images, variants, loose/packaged types, offer prices, reversible customer visibility and confirmed permanent deletion | public/js/staff.js, server/store.js |
 | Product list, category filtering, search, voice input, bulk price editing | public/js/staff.js, public/js/search.js, server/store.js |
@@ -43,6 +44,11 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | Store settings, branding, contact, hours and checkout settings | public/js/staff.js, server/store.js |
 | Manual product/order exports and JSON backup/recovery | public/js/staff.js, netlify/functions/api.mjs, server/store.js |
 | Compact navigation, shared purple/lavender light and dark theme, responsive product and order layouts; operational status colors unchanged | public/js/staff.js, public/css/store.css |
+
+### Compact owner dashboard
+
+- Accepted and Completed counters appear side by side. Recent Orders shows up to five newest accepted orders only; completed, rejected, cancelled and pending orders are excluded. Pending and revision orders remain accessible in Orders; historical orders retain their filters and actions.
+- Owner footer uses a package for Products and a four-square grid for Categories to distinguish navigation. Quick Actions, new-order alerts, refresh, order transitions and customer view mode are unchanged.
 
 ### Product visibility and deletion
 
@@ -62,6 +68,7 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | Implemented feature | Main implementation |
 | --- | --- |
 | Signed Cloudinary uploads; manual image selection/replacement; up to three product images | public/js/staff.js, netlify/functions/api.mjs, server/store.js |
+| Local product image editor: crop margins, brightness, plain-background removal with tolerance, preview/reset/cancel/apply | public/js/image-edit.js, public/js/staff.js, public/css/store.css |
 | WebP compression with 800px resize and target file size of 100 KB; Cloudinary URL validation | public/js/staff.js, server/store.js |
 | Manual product image URLs only; generic placeholder and failed-load fallback for missing images | public/js/shop.js, public/js/staff.js, server/product-images.js, server/store.js |
 | Legacy image retirement and permanent-product image cleanup on the owner dashboard: preserve existing resolved product images, remove old registrations, and clean only proven unused managed assets via signed Cloudinary Destroy requests | server/legacy-image-migration.js, server/retired-image-cleanup.js, netlify/functions/api.mjs |
@@ -70,6 +77,17 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | API access controls, database rules, server validation, transaction writes and order submission idempotency | netlify/functions/api.mjs, firebase/database.rules.json, server/store.js |
 | Targeted profile/favourite writes, shared request handling, change-marker refresh and periodic fallback | netlify/functions/api.mjs, public/js/core.js, public/js/shop.js, public/js/staff.js |
 | Partial owner pagination and optional Firebase-backed distributed rate limits | netlify/functions/api.mjs, server/rate-limit.js, public/js/staff.js |
+
+### Image editor
+
+- New file/camera selections show a thumbnail and Edit/Remove controls immediately. Stored product images can also be edited when their provider allows browser CORS access; failed loads leave the existing URL unchanged.
+- Crop, brightness and optional background removal are processed locally on a bounded 800px canvas. Background removal is a corner-colour edge-connected flood fill with adjustable colour tolerance, not AI segmentation. Complex or similar-colour backgrounds may require manual adjustment or a different photo. Reset and Cancel are non-destructive.
+- Apply replaces only the selected draft image in its original position. The existing authenticated signed WebP upload runs only on Save product; unchanged images reuse their URLs and image count remains capped at three. Replaced remote assets are not overwritten or automatically deleted. No new paid service, backend API, or database schema.
+
+## Owner order history filters — 2026-12-22
+
+- Compact scrollable dialog beside Order History with Completed/Rejected/Cancelled, Today/Yesterday/Last 7 days/Last 30 days/custom dates (IST), Pickup/Delivery, partial customer name and mobile number. Filters combine; Apply and Reset update history only, preserving active orders and existing order cards.
+- Owner-only authenticated POST orderHistory reads the existing createdAt index newest-first with stable cursor pagination. A request scans at most three bounded batches; sparse results can continue via Search older orders. No new database schema, customer-data cache, URL search parameters or logged search values. Filters clear at sign-out or offline transition.
 
 ## PWA, deployment and testing
 

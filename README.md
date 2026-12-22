@@ -109,7 +109,7 @@ This diagram shows the current simplified UI. Older revision, cancellation-resol
 - Category creation/editing/deletion and default grocery categories; permanent Other category receives products from deleted categories.
 - CSV upload/export, stable product/variant IDs, repeat-safe updates, additional size variants, unchanged rows skipped and invalid rows rejected without applying their changes.
 - Persistent import summary with added, updated, unchanged and rejected row counts, product/variant counts, original row numbers, reasons and downloadable error CSV.
-- Manual image upload/file input, replacement, up to three product images, client-side WebP compression and logo upload. Missing/broken images use placeholders.
+- Manual image upload/file input, replacement, up to three product images, client-side WebP compression and logo upload. Product image editing includes local crop, brightness and plain-background removal with tolerance, preview and cancel; changed images upload only on Save product. Existing remote images require CORS support. Missing/broken images use placeholders.
 - Customer records grouped by normalized name + phone (display grouping, not authentication); search, order summaries and manual contact links.
 - Daily/weekly/monthly analytics: completed order count, value, product popularity and Chart.js chart. Popularity counts order lines, not physical units or grams.
 - Store settings (brand, opening information, contacts, UPI, availability, rounding), order/product exports, manual JSON backup/restore and retained deletion-request processing.
@@ -174,6 +174,7 @@ All calls use `/api/<action>`, rewritten by Netlify to `netlify/functions/api.mj
 | GET | `config`, `catalog` | Public Firebase web configuration and enabled product/catalogue projection. |
 | GET | `dashboard` | Customer's own account or authorized owner dashboard; owner query flags select detail level. |
 | GET | `staffPage?kind=orders/products` | Owner-only cursor pagination (20 orders / 30 products). |
+| POST | `orderHistory` | Owner-only filtered historical orders, 20 matches per page; body contains optional status, period, date bounds, type, name, phone and cursor. |
 | GET | `backup` | Owner-only versioned JSON snapshot; excludes legacy activity logs and external rate counters. |
 | POST | `place`, `cancel`, `saveProfile`, `favourite` | Customer order submission/cancellation, profile and favourite changes. |
 | POST | `accept`, `reject`, `status` | Owner decisions exposed in current order UI; status supports completion. |
@@ -246,6 +247,7 @@ Set a strong, random **server-only** `SUNNY_RATE_LIMIT_SECRET` in Netlify to ena
 | Bucket | Limit | Bucket | Limit |
 | --- | ---:| --- | ---:|
 | catalogue | 120 | dashboard / staffPage / generic read | 60 each |
+| orderHistory | 40 | | |
 | place | 10 | favourite | 90 |
 | saveProfile | 15 | upload | 30 |
 | backup | 3 | restore | 2 |
@@ -281,7 +283,7 @@ The first database project should be **reducing transaction scope and dashboard 
 
 ## Repository file reference
 
-All 52 tracked files in the reviewed tree are described below, including hidden configuration, lockfile, test files and binary PWA icons. Generated output (`dist/`), installed dependencies (`node_modules/`), credentials, backup files and Git internals are not source files.
+All 56 tracked files in the reviewed tree are described below, including hidden configuration, lockfile, test files and binary PWA icons. Generated output (`dist/`), installed dependencies (`node_modules/`), credentials, backup files and Git internals are not source files.
 
 ### Root configuration and documentation
 
@@ -316,6 +318,7 @@ All 52 tracked files in the reviewed tree are described below, including hidden 
 | [`public/js/shop.js`](public/js/shop.js) | Main customer application orchestration: catalogue/search, variants, cart, favourites, checkout, profiles, orders, native prompt and responsive navigation. |
 | [`public/js/staff.js`](public/js/staff.js) | Owner application orchestration: login, dashboard/orders, product/category editing, pagination/search, image compression/upload, CSV, analytics, settings and exports. |
 | [`public/js/search.js`](public/js/search.js) | Shared Unicode tokenization, grocery alias dictionary, bounded one-edit fuzzy matching, voice locale and budget-to-weight calculation. No external search service. |
+| [`public/js/image-edit.js`](public/js/image-edit.js) | Local owner product image edit dialog, bounded canvas crop, brightness and edge-connected background removal; no provider requests until the existing save flow. |
 | [`public/js/product-csv.js`](public/js/product-csv.js) | CSV parser, header aliases, row validation metadata and formula-safe CSV/error export; server applies authoritative import rules. |
 | [`public/js/faq.js`](public/js/faq.js) | Static FAQ text about ordering, fulfilment and payment. Small standalone content module; not a separate FAQ service. |
 | [`public/js/preview-demo.js`](public/js/preview-demo.js) | Browser-only synthetic demo data and mock API for guarded development previews; reuses domain logic and persists demo state in session storage. External uploads disabled. |
@@ -338,6 +341,7 @@ All 52 tracked files in the reviewed tree are described below, including hidden 
 | [`netlify/functions/api.mjs`](netlify/functions/api.mjs) | Main HTTP API entry point: initializes Firebase Admin, verifies tokens/role, reads scoped data, issues Cloudinary signatures, rate-limits and invokes transactional domain logic. |
 | [`server/store.js`](server/store.js) | Central pure domain logic: roles, public projection, order quoting/transitions, product/category and CSV mutations, customer records, analytics, restore and legacy compatibility. |
 | [`server/firebase-store.js`](server/firebase-store.js) | RTDB persistence adapter; performs targeted customer writes and signals or full-store transactions for complex mutations. Keeps provider persistence separate from domain rules. |
+| [`server/order-history.js`](server/order-history.js) | Validated IST date ranges, status/type/name/phone matching and bounded stable history pagination shared with isolated demo. |
 | [`server/rate-limit.js`](server/rate-limit.js) | Optional distributed fixed-window counters using HMAC-derived keys and transactional limits. Supplies 429 retry timing. |
 | [`server/product-images.js`](server/product-images.js) | Cloudinary URL validation and asset availability/tombstone checks, protecting retiring images from reassignment. |
 | [`server/legacy-image-names.js`](server/legacy-image-names.js) | Normalizes legacy product image names and validates/extracts app-managed public IDs for migration; not current automatic image matching. |
@@ -352,9 +356,11 @@ All 52 tracked files in the reviewed tree are described below, including hidden 
 | --- | --- |
 | [`scripts/demo.mjs`](scripts/demo.mjs) | Starts local Vite development/preview server with disposable in-memory grocery data and mock routes sharing domain logic. Binds loopback; no production database required. |
 | [`scripts/icons.mjs`](scripts/icons.mjs) | Generates the two PNG application icons with Node.js/zlib. Development utility, not runtime request code. |
+| [`tests/unit/image-edit.test.js`](tests/unit/image-edit.test.js) | Local crop, file validation, brightness and background removal tests using synthetic pixels. |
 | [`tests/unit/store.test.js`](tests/unit/store.test.js) | Verifies business rules, pricing, idempotency, owner/customer authorization, delivery, categories, completion analytics and privacy handling. |
 | [`tests/unit/search.test.js`](tests/unit/search.test.js) | Verifies alias, fuzzy, partial and category matching and voice locale behavior. |
 | [`tests/unit/product-csv.test.js`](tests/unit/product-csv.test.js) | Verifies repeat-safe upserts, stable IDs, variant changes, invalid rows, CSV parsing and protected error exports. |
+| [`tests/unit/order-history.test.js`](tests/unit/order-history.test.js) | Tests history date boundaries, filter combinations, validation and cursor continuation. |
 | [`tests/unit/rate-limit.test.js`](tests/unit/rate-limit.test.js) | Checks window resets, counter keys/buckets and exhausted limits using isolated test data. |
 | [`tests/unit/legacy-image-migration.test.js`](tests/unit/legacy-image-migration.test.js) | Checks reference preservation, legacy retirement, blocked reassignment and Cloudinary cleanup/retry via simulated provider requests. |
 | [`tests/e2e/shop.spec.js`](tests/e2e/shop.spec.js) | Mobile browser regression suite: customer-to-owner workflow, search, PWA/offline, themes, cart/mascot, layouts, owner controls and CSV summary. |

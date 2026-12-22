@@ -36,6 +36,7 @@ test('mobile guest pickup moves from catalogue to staff acceptance and receipt',
   await place(page);
   await expect(page.getByRole('heading', { name: 'Sunny Store order receipt' })).toBeVisible();
   const staff = await signIn(context);
+  await staff.getByRole('button', {name:'View orders',exact:true}).click();
   await staff.getByText(/Pilot Customer · Pending/).click();
   await staff.getByRole('button', { name: 'Accept order' }).click();
   await expect(staff.getByText(/Pilot Customer · Accepted/)).toBeVisible();
@@ -58,6 +59,7 @@ test('delivery address and simplified order workflow sync to customer', async ({
   await page.getByLabel('Delivery address').fill('Test address in Kirari');
   await place(page);
   const staff = await signIn(context);
+  await staff.getByRole('button', {name:'View orders',exact:true}).click();
   const card = staff.locator('article.staff-order').filter({ hasText: 'Delivery Test' });
   await expect(card).toContainText('Test address in Kirari');
   await card.locator('summary').click();
@@ -100,7 +102,8 @@ test('mobile welcome, navigation and staff dashboard are available', async ({ pa
   await expect(page.getByRole('navigation', { name: 'Mobile customer navigation' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue as guest' })).toHaveCount(0);
   const staff = await signIn(context);
-  await expect(staff.getByText('Pending orders', { exact: true })).toBeVisible();
+  await expect(staff.getByText('Pending orders', { exact: true })).toHaveCount(0);
+  await expect(staff.getByText('Accepted orders', { exact: true })).toBeVisible();
   await expect(staff.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
 });
 
@@ -221,7 +224,13 @@ test('owner order controls appear without duplicate overview or inventory', asyn
   const controls = page.getByRole('group', { name: 'Order controls' });
   await expect(page.locator('header').getByRole('group', { name:'Order controls' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Order overview' })).toHaveCount(0);
-  await expect(page.getByText('Pending orders', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pending orders', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Awaiting confirmation', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Completed orders', { exact: true })).toBeVisible();
+  await expect(page.locator('.staff-metric')).toHaveCount(2);
+  const productsIcon=await nav.getByRole('button',{name:'Products',exact:true}).locator('svg path').first().getAttribute('d');
+  const categoriesIcon=await nav.getByRole('button',{name:'Categories',exact:true}).locator('svg path').first().getAttribute('d');
+  expect(productsIcon).not.toBe(categoriesIcon);
   await expect(page.getByText('Accepted orders', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
   await controls.getByRole('button', { name: 'Refresh', exact: true }).click();
@@ -794,4 +803,138 @@ test('owner switches customer storefront mode without changing the owner catalog
   await expect(cards).toHaveCount(1);
   await expect(cards.locator('.catalog-variant-trigger')).toBeVisible();
   await expect(page.getByRole('button',{name:/Cart · 1/})).toBeVisible();
+});
+
+test('owner can crop, brighten and remove a plain image background locally, cancel or apply without uploading', async ({context})=>{
+  const page=await signIn(context,true);
+  await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  await page.locator('.product-actions').getByRole('button',{name:'Add',exact:true}).click();
+  const editor=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Add new item',exact:true})});
+  const png=Buffer.from(await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=100;c.height=80;
+    const g=c.getContext('2d');g.fillStyle='#eeeeee';g.fillRect(0,0,100,80);
+    g.fillStyle='#643214';g.fillRect(35,20,30,40);return c.toDataURL('image/png').split(',')[1];
+  }),'base64');
+  let uploads=0;
+  await page.route('**/api/upload',route=>{uploads++;return route.abort();});
+  await editor.getByLabel('Choose image files').setInputFiles({name:'test.png',mimeType:'image/png',buffer:png});
+  await expect(editor.getByRole('img',{name:'Product image 1'})).toBeVisible();
+  const edit=editor.getByRole('button',{name:'Edit image 1',exact:true});
+  const popup=page.getByRole('dialog',{name:'Edit image 1'});
+  const canvas=popup.locator('canvas');
+  await edit.click();
+  await expect(canvas).toHaveAttribute('width','100');
+  await popup.getByText('Crop',{exact:true}).click();
+  await popup.getByLabel('Left',{exact:true}).evaluate(el=>{el.value=20;el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await expect(canvas).toHaveAttribute('width','80');
+  await popup.getByLabel('Brightness',{exact:true}).evaluate(el=>{el.value=120;el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await popup.getByLabel('Remove background',{exact:true}).check();
+  await expect.poll(()=>canvas.evaluate(c=>c.getContext('2d').getImageData(0,0,1,1).data[3])).toBe(0);
+  await expect.poll(()=>canvas.evaluate(c=>[...c.getContext('2d').getImageData(30,40,1,1).data])).toEqual([120,60,24,255]);
+  await popup.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(popup).toHaveCount(0);
+  await edit.click();
+  await expect(canvas).toHaveAttribute('width','100');
+  await popup.getByLabel('Brightness',{exact:true}).evaluate(el=>{el.value=120;el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await popup.getByRole('button',{name:'Apply changes'}).click();
+  await expect(popup).toHaveCount(0);
+  await expect(editor.getByText('Not uploaded yet')).toBeVisible();
+  expect(uploads).toBe(0);
+  await edit.click();
+  await expect.poll(()=>canvas.evaluate(c=>[...c.getContext('2d').getImageData(50,40,1,1).data])).toEqual([120,60,24,255]);
+  await popup.getByRole('button',{name:'Close',exact:true}).click();
+  await editor.getByRole('button',{name:'Remove image 1'}).click();
+  await expect(edit).toHaveCount(0);
+});
+
+test('editing an existing owner image uploads only the replacement on save and preserves image order',async({context})=>{
+  const page=await signIn(context,true);
+  const urls=['https://res.cloudinary.com/test/image/upload/first.png','https://res.cloudinary.com/test/image/upload/second.png'];
+  const replacement='https://res.cloudinary.com/test/image/upload/replacement.webp';
+  const png=Buffer.from(await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=40;c.height=30;
+    const ctx=c.getContext('2d');ctx.fillStyle='#884422';ctx.fillRect(0,0,40,30);
+    return c.toDataURL('image/png').split(',')[1];
+  }),'base64');
+  await page.route('**/api/dashboard?products=1',async route=>{
+    const response=await route.fetch(),data=await response.json();
+    data.products.milk.images=urls;
+    await route.fulfill({response,json:data});
+  });
+  await page.route('https://res.cloudinary.com/test/image/upload/**',route=>route.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:png}));
+  let signatures=0,uploads=0,submitted;
+  await page.route('**/api/upload',route=>{signatures++;return route.fulfill({json:{cloud:'test',signature:'mock'}});});
+  await page.route('https://api.cloudinary.com/v1_1/test/image/upload',route=>{
+    uploads++;
+    return route.fulfill({json:{secure_url:replacement},headers:{'Access-Control-Allow-Origin':'*'}});
+  });
+  await page.route('**/api/product',route=>{submitted=route.request().postDataJSON();return route.fulfill({json:{ok:true}});});
+  await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  const row=page.locator('#owner-product-results article').filter({has:page.getByText('Milk',{exact:true})});
+  await row.getByRole('button',{name:'Edit',exact:true}).click();
+  const edit=row.getByRole('button',{name:'Edit image 2',exact:true});
+  await edit.click();
+  const popup=page.getByRole('dialog',{name:'Edit image 2'});
+  await expect(popup.locator('canvas')).toHaveAttribute('width','40');
+  await popup.getByLabel('Brightness',{exact:true}).evaluate(el=>{el.value=110;el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await popup.getByRole('button',{name:'Apply changes'}).click();
+  await expect(popup).toHaveCount(0);
+  await expect(row.getByRole('img',{name:'Product image 1'})).toHaveAttribute('src',urls[0]);
+  expect(signatures).toBe(0);
+  await row.getByRole('button',{name:'Save product'}).click();
+  await expect.poll(()=>submitted?.images).toEqual([urls[0],replacement]);
+  expect(signatures).toBe(1);
+  expect(uploads).toBe(1);
+});
+
+test('owner history combines five filters without hiding active orders', async ({page,context})=>{
+  const post=async(role,action,data)=>{
+    const response=await page.request.post('/api/'+action,{headers:{'x-demo-role':role},data});
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const placeSynthetic=async(name,phone)=>(await post('customer','place',{
+    requestId:'history-'+name.replaceAll(' ','-'),name,phone,consent:true,fulfilment:'pickup',payment:'cash',
+    lines:[{product:'milk',variant:'standard',quantity:1}]
+  })).id;
+  const completed=await placeSynthetic('History Filter Target','8888881234');
+  await post('owner','accept',{id:completed});
+  await post('owner','status',{id:completed,status:'completed'});
+  const rejected=await placeSynthetic('History Filter Rejected','8888881234');
+  await post('owner','reject',{id:rejected});
+  await placeSynthetic('History Filter Active','8888881234');
+  const accepted=await placeSynthetic('Dashboard Accepted Only','8888881234');
+  await post('owner','accept',{id:accepted});
+  const forbidden=await page.request.post('/api/orderHistory',{headers:{'x-demo-role':'customer'},data:{}});
+  expect(forbidden.status()).toBe(403);
+  const staff=await signIn(context,true);
+  await expect(staff.locator('article.staff-order').filter({hasText:'Dashboard Accepted Only'})).toBeVisible();
+  await expect(staff.locator('article.staff-order:not([data-status=accepted])')).toHaveCount(0);
+  await staff.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Orders',exact:true}).click();
+  const target=staff.locator('article.staff-order').filter({hasText:'History Filter Target'});
+  const rejectedCard=staff.locator('article.staff-order').filter({hasText:'History Filter Rejected'});
+  const active=staff.locator('article.staff-order').filter({hasText:'History Filter Active'});
+  await expect(active).toBeVisible();
+  await expect(target).toBeVisible();
+  await expect(rejectedCard).toBeVisible();
+  await staff.getByRole('button',{name:'Filter order history'}).click();
+  const dialog=staff.getByRole('dialog',{name:'Order history filters'});
+  await dialog.getByLabel('Order status').selectOption('completed');
+  await dialog.getByLabel('Date range').selectOption('today');
+  await dialog.getByLabel('Order type').selectOption('pickup');
+  await dialog.getByLabel('Customer name').fill('history filter');
+  await dialog.getByLabel('Mobile number').fill('1234');
+  await dialog.getByRole('button',{name:'Apply'}).click();
+  await expect(target).toBeVisible();
+  await expect(rejectedCard).toHaveCount(0);
+  await expect(active).toBeVisible();
+  await staff.getByRole('button',{name:'Filter order history'}).click();
+  await dialog.getByLabel('Date range').selectOption('yesterday');
+  await dialog.getByRole('button',{name:'Apply'}).click();
+  await expect(staff.getByText('No matching orders.')).toBeVisible();
+  await expect(active).toBeVisible();
+  await staff.getByRole('button',{name:'Filter order history'}).click();
+  await dialog.getByRole('button',{name:'Reset'}).click();
+  await expect(target).toBeVisible();
+  await expect(rejectedCard).toBeVisible();
 });
