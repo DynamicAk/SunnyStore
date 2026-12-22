@@ -1018,22 +1018,20 @@ function customerViewButton() {
     })}, ownerIcon(mode), el('span', {}, titleCase(mode)),el('small',{},'Customer view'));
 }
 function dashboard() {
-  const orders = overview();
-  const metric = (label, value) => el('div', { class: 'panel staff-metric' },
+  const accepted = overview().filter(o => o.status === 'accepted');
+  const metric = (label, value, status) => el('div', { class: 'panel staff-metric', 'data-status': status },
     el('span', { class: 'muted' }, label), el('strong', { class: 'metric' }, String(value)));
   const go = goTab;
   return [
     el('div', { class: 'staff-metrics' },
-      metric('Pending orders', orders.filter(o => o.status === 'pending').length),
-      metric('Accepted orders', orders.filter(o => o.status === 'accepted').length),
-      metric('Completed orders', Object.values(state.dailyAnalytics || {}).reduce((sum,d) => sum + (d.count || 0),0)),
-      metric('Awaiting confirmation', orders.filter(o => o.status === 'revision').length)),
+      metric('Accepted orders', accepted.length, 'accepted'),
+      metric('Completed orders', Object.values(state.dailyAnalytics || {}).reduce((sum,d) => sum + (d.count || 0),0), 'completed')),
     el('section', { class: 'panel stack' }, el('h2', {}, 'Quick actions'),
       el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products', true), 'primary'),
         customerViewButton(), button('View orders', () => go('Orders')))),
     el('h2', {}, 'Recent orders'),
-    ...orders.slice(0, 5).map(orderView),
-    orders.length ? null : el('p', {}, 'No orders yet.'),
+    ...accepted.slice(0, 5).map(orderView),
+    accepted.length ? null : el('p', { class:'muted' }, 'No accepted orders yet.'),
   ];
 }
 function render() {
@@ -1158,7 +1156,7 @@ function render() {
       ),
     ),
     ...(ownerPage ? [ownerMenu, el('nav', { class: 'owner-bottom-nav', 'aria-label': 'Owner mobile navigation' },
-      ...[['Dashboard','home'],['Orders','orders'],['Products','products'],['Categories','products']].map(([name, symbol]) =>
+      ...[['Dashboard','home'],['Orders','orders'],['Products','products'],['Categories','catalogue']].map(([name, symbol]) =>
         el('button', { type: 'button', class: tab === name ? 'mobile-nav-active' : '', 'aria-current': tab === name ? 'page' : null, onclick: () => goOwner(name) }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon(symbol)), name)),
       el('button', { type: 'button', 'aria-haspopup':'dialog', 'aria-expanded':'false', onclick: event => { ownerMenu.showModal(); event.currentTarget.setAttribute('aria-expanded','true'); } }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, ownerIcon('more')), 'More'))] : []),
   );

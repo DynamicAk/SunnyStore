@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-22 | Local owner product image editing.
+Last reviewed: 2026-12-23 | Compact owner dashboard.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -32,7 +32,7 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | Implemented feature | Main implementation |
 | --- | --- |
 | Password sign-in and owner-only role checks; no separate admin interface | public/owner/index.html, public/js/staff.js, netlify/functions/api.mjs, server/store.js |
-| Dashboard, order counts, header refresh and optional new-order sound, Customer View quick-action toggle | public/js/staff.js, public/css/store.css, server/store.js |
+| Dashboard with Accepted/Completed counters, accepted-only recent orders, header refresh and optional new-order sound, Customer View quick-action toggle | public/js/staff.js, public/css/store.css, server/store.js |
 | Simplified order controls: Accept, Reject, Mark Completed; synchronized order status | public/js/staff.js, public/js/shop.js, server/store.js |
 | Order history filters: status, IST date range, pickup/delivery, customer name, mobile number | public/js/staff.js, public/css/store.css, server/order-history.js, netlify/functions/api.mjs |
 | Order summaries with customer/order details, status colors and formatted WhatsApp message | public/js/staff.js, public/css/store.css, public/js/core.js |
@@ -44,6 +44,11 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | Store settings, branding, contact, hours and checkout settings | public/js/staff.js, server/store.js |
 | Manual product/order exports and JSON backup/recovery | public/js/staff.js, netlify/functions/api.mjs, server/store.js |
 | Compact navigation, shared purple/lavender light and dark theme, responsive product and order layouts; operational status colors unchanged | public/js/staff.js, public/css/store.css |
+
+### Compact owner dashboard
+
+- Accepted and Completed counters appear side by side. Recent Orders shows up to five newest accepted orders only; completed, rejected, cancelled and pending orders are excluded. Pending and revision orders remain accessible in Orders; historical orders retain their filters and actions.
+- Owner footer uses a package for Products and a four-square grid for Categories to distinguish navigation. Quick Actions, new-order alerts, refresh, order transitions and customer view mode are unchanged.
 
 ### Product visibility and deletion
 

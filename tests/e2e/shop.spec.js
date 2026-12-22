@@ -36,6 +36,7 @@ test('mobile guest pickup moves from catalogue to staff acceptance and receipt',
   await place(page);
   await expect(page.getByRole('heading', { name: 'Sunny Store order receipt' })).toBeVisible();
   const staff = await signIn(context);
+  await staff.getByRole('button', {name:'View orders',exact:true}).click();
   await staff.getByText(/Pilot Customer · Pending/).click();
   await staff.getByRole('button', { name: 'Accept order' }).click();
   await expect(staff.getByText(/Pilot Customer · Accepted/)).toBeVisible();
@@ -58,6 +59,7 @@ test('delivery address and simplified order workflow sync to customer', async ({
   await page.getByLabel('Delivery address').fill('Test address in Kirari');
   await place(page);
   const staff = await signIn(context);
+  await staff.getByRole('button', {name:'View orders',exact:true}).click();
   const card = staff.locator('article.staff-order').filter({ hasText: 'Delivery Test' });
   await expect(card).toContainText('Test address in Kirari');
   await card.locator('summary').click();
@@ -100,7 +102,8 @@ test('mobile welcome, navigation and staff dashboard are available', async ({ pa
   await expect(page.getByRole('navigation', { name: 'Mobile customer navigation' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue as guest' })).toHaveCount(0);
   const staff = await signIn(context);
-  await expect(staff.getByText('Pending orders', { exact: true })).toBeVisible();
+  await expect(staff.getByText('Pending orders', { exact: true })).toHaveCount(0);
+  await expect(staff.getByText('Accepted orders', { exact: true })).toBeVisible();
   await expect(staff.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
 });
 
@@ -221,7 +224,13 @@ test('owner order controls appear without duplicate overview or inventory', asyn
   const controls = page.getByRole('group', { name: 'Order controls' });
   await expect(page.locator('header').getByRole('group', { name:'Order controls' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Order overview' })).toHaveCount(0);
-  await expect(page.getByText('Pending orders', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pending orders', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Awaiting confirmation', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Completed orders', { exact: true })).toBeVisible();
+  await expect(page.locator('.staff-metric')).toHaveCount(2);
+  const productsIcon=await nav.getByRole('button',{name:'Products',exact:true}).locator('svg path').first().getAttribute('d');
+  const categoriesIcon=await nav.getByRole('button',{name:'Categories',exact:true}).locator('svg path').first().getAttribute('d');
+  expect(productsIcon).not.toBe(categoriesIcon);
   await expect(page.getByText('Accepted orders', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
   await controls.getByRole('button', { name: 'Refresh', exact: true }).click();
@@ -894,9 +903,13 @@ test('owner history combines five filters without hiding active orders', async (
   const rejected=await placeSynthetic('History Filter Rejected','8888881234');
   await post('owner','reject',{id:rejected});
   await placeSynthetic('History Filter Active','8888881234');
+  const accepted=await placeSynthetic('Dashboard Accepted Only','8888881234');
+  await post('owner','accept',{id:accepted});
   const forbidden=await page.request.post('/api/orderHistory',{headers:{'x-demo-role':'customer'},data:{}});
   expect(forbidden.status()).toBe(403);
   const staff=await signIn(context,true);
+  await expect(staff.locator('article.staff-order').filter({hasText:'Dashboard Accepted Only'})).toBeVisible();
+  await expect(staff.locator('article.staff-order:not([data-status=accepted])')).toHaveCount(0);
   await staff.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Orders',exact:true}).click();
   const target=staff.locator('article.staff-order').filter({hasText:'History Filter Target'});
   const rejectedCard=staff.locator('article.staff-order').filter({hasText:'History Filter Rejected'});

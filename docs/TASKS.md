@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-22 | Local owner product image editing.
+Last reviewed: 2026-12-23 | Compact owner dashboard.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -186,3 +186,14 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Implement owner-only POST filtering across indexed historical orders with bounded reads, stable cursors and safe handling of sparse pages; preserve existing records and clear search inputs at sign-out/offline.
 - [x] Add date-boundary, invalid-input, combination and sparse/equal-time pagination unit tests, plus browser coverage of all five filters, reset, active orders and denied customer requests using synthetic data.
 - Local verification: 60 unit tests and production build passed. Browser and Firebase emulator CI pending; local Chromium unavailable. No production records changed.
+
+
+- Order history verification: [CI run 51134714270](https://github.com/DynamicAk/SunnyStore/actions/runs/51134714270) passed (60 unit tests, browser suite, Firebase emulator) and Netlify preview succeeded.
+
+## Compact owner dashboard — 2026-12-23
+
+- [x] Remove Pending and Awaiting Confirmation dashboard metric boxes; retain Accepted and Completed side by side at all widths, with purple and green accents in both themes.
+- [x] Filter Recent Orders before selecting the existing five most recent entries to show only accepted orders; show an empty-state message when none are accepted. Keep pending/revision orders in Orders and completed/rejected/cancelled in filtered history.
+- [x] Change Categories footer icon to a four-square grid while retaining the Products package icon.
+- [x] Adapt browser tests for the new pending-order entry point and add assertions for accepted-only recent orders, both counters and distinct navigation icons.
+- Local verification: 60 unit tests, syntax and production build passed. Browser CI, emulator and deploy preview pending; no production data modified.

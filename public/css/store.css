@@ -851,9 +851,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .owner-welcome form > .primary { min-height:48px; }
 .owner-interface .dashboard-heading { background:#f1e8ff; border:1px solid #e3d5fa; border-radius:.9rem; padding:.85rem; margin:.65rem 0; color:var(--sunny-ink); }
 .owner-interface .staff-metric { border-top:3px solid #aa83e9; }
-.owner-interface .staff-metric:nth-child(1) { border-top-color:#cc831e; }
-.owner-interface .staff-metric:nth-child(3) { border-top-color:#22845e; }
-.owner-interface .staff-metric:nth-child(4) { border-top-color:#dc2626; }
+.owner-interface .staff-metric[data-status="completed"] { border-top-color:#22845e; }
 .owner-bottom-nav { display:none; }
 .owner-menu > .secondary { width:100%; margin-top:.6rem; }
 @media(max-width:849px) {
@@ -1097,7 +1095,6 @@ body:has(#app[data-view]) :is(button,a,input,select,summary):focus-visible { out
 }
 @media screen and (min-width:560px) and (max-width:849px) {
   #app[data-view="shop"] .catalog-content .grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-  .staff-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 
 /* One decorative cart companion, drawn as glossy squishy gelatin. */
@@ -1753,3 +1750,6 @@ html[data-customer-theme="dark"] .product-image-editor { background:#251b35; }
 .order-history-filter-actions button { flex:1; min-height:42px; }
 html[data-customer-theme="dark"] .order-history-filter { background:#251b35; }
 html[data-customer-theme="dark"] .order-history-filter-trigger[data-active="true"] { background:#50347b; color:#e4d3ff; }
+
+html[data-customer-theme="dark"] .owner-interface .staff-metric[data-status="accepted"] { border-top-color:#aa83e9; }
+html[data-customer-theme="dark"] .owner-interface .staff-metric[data-status="completed"] { border-top-color:#22845e; }
