@@ -603,7 +603,15 @@ function ownerProductCards() {
           selectedProducts.delete(p.id);
         }))));
     menu.addEventListener('toggle',()=>{
-      if(menu.open) document.querySelectorAll('.catalog-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
+      if(!menu.open)return;
+      document.querySelectorAll('.catalog-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
+      const summary=menu.querySelector('summary');
+      const popup=menu.querySelector('.catalog-menu-popup');
+      const nav=document.querySelector('.owner-bottom-nav');
+      const navRect=nav?.getBoundingClientRect();
+      const bottom=navRect?.height?Math.min(window.innerHeight,navRect.top):window.innerHeight;
+      const rect=summary.getBoundingClientRect();
+      menu.classList.toggle('opens-up',rect.bottom+popup.offsetHeight+4>bottom && rect.top>popup.offsetHeight+4);
     });
     menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},

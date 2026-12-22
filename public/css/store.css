@@ -1409,6 +1409,7 @@ html[data-customer-theme="dark"] .profile-menu-symbol { color:#B8A5FF; }
 .owner-interface :is(.catalog-menu,.catalog-tools) summary::-webkit-details-marker { display:none; }
 .owner-interface .catalog-menu[open] { z-index:5; }
 .owner-interface .catalog-menu-popup { position:absolute; right:0; top:calc(100% + 4px); z-index:21; min-width:154px; display:grid; gap:3px; padding:5px; border:1px solid #b1a7c166; border-radius:10px; background:var(--card-bg,#fff); box-shadow:0 6px 20px #0002; }
+.owner-interface .catalog-menu.opens-up .catalog-menu-popup { top:auto; bottom:calc(100% + 4px); }
 .owner-interface .catalog-menu-popup button { display:block; width:100%; text-align:left; white-space:nowrap; min-height:40px; }
 html[data-customer-theme="dark"] .owner-interface .catalog-menu-popup { background:#251b35; }
 .owner-interface .catalog-menu-popup button:last-child { color:#b42318; }
