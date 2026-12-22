@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-20 | Updated for the PWA install control, horizontal discounts and animated jelly bag.
+Last reviewed: 2026-12-22 | Full repository/README engineering documentation review; application scope unchanged.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -115,3 +115,21 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Add browser coverage for horizontal discount layout at 320–1024px, mocked native install prompt and header fit, downward/upward mood transitions, and reduced motion.
 - Local verification: 46 unit tests and production build passed; four focused browser tests passed. Visually reviewed a 390px customer storefront using demo data. Full regression suite: all 26 browser tests passed (temporary Chromium executable; no project dependency changes).
 - [ ] Verify actual Chrome installation on an eligible Android device, GitHub CI, Firebase emulator tests and Netlify production deployment. The browser tests mock the install event and do not install an app on a real phone.
+
+## Repository documentation and engineering review — 2026-12-22
+
+- [x] Review the latest main source tree, original README, current FEATURES/TASKS, architecture, client/backend modules, rules, configuration and test sources.
+- [x] Replace README with a complete technical overview, all 52 tracked file descriptions, implemented features, authentication and authorization, data/API model, optimization inventory, setup/operations and prioritized recommendations.
+- [x] Update FEATURES.md and this tracker; distinguish implemented behavior from proposals and historic requirements.
+- Verification: [GitHub Actions run for reviewed main commit ed6201f](https://github.com/DynamicAk/SunnyStore/actions/runs/50599221581) completed successfully (unit, build, browser and Firebase emulator security checks). This documentation change does not modify runtime code, and application tests were not rerun locally. No live store data, credentials, Cloudinary assets or deployments were changed.
+
+### Proposed engineering roadmap (not implemented)
+
+- [ ] Align customer consent/deletion workflow and decide a persisted final delivery-fee policy; test both.
+- [ ] Confirm production rate-limit activation, access rules and abuse protection; establish privacy retention and recovery procedures.
+- [ ] Measure RTDB bandwidth and transaction retries; narrow broad store transactions without losing atomicity or idempotency.
+- [ ] Page customer order history with a bounded per-customer summary projection; avoid N+1 reads.
+- [ ] Split owner dashboard reads, implement global catalogue search/pagination and improve bulk-import lookup efficiency.
+- [ ] Establish data retention and backup/restore schema validation, synthetic staging recovery checks, and cost/latency monitoring.
+- [ ] Refine resource-specific change signals and public catalogue caching; modularize large frontend files with regression coverage.
+- [ ] Verify live Chrome install, Netlify deployment, attachment/camera behavior and Cloudinary retirement using approved isolated testing; review obsolete routes only after compatibility review.

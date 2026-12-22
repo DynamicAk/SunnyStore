@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-20 | Updated for the PWA install control, horizontal discounts and animated jelly bag.
+Last reviewed: 2026-12-22 | Source-based engineering documentation refresh (latest PWA, discount and jelly-bag features retained).
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -74,6 +74,12 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 - Global owner search across all unloaded product pages is not complete. Rate limiting is optional and requires configuration; production activation is not established by this review.
 - Image Library, automatic matching for new products, reusable image picker, category defaults, asset listing and public-facing owner deletion controls are removed. Manual upload, camera, replacement, CSV image URLs and generic placeholders remain. On the first authenticated owner dashboard request with Cloudinary configured, existing automatically resolved images are saved as ordinary product URLs, then legacy library records are removed. Only exact app-generated IDs from known library registrations (including retry records) that are unreferenced by products, store logo or legacy category images are queued for cleanup. Unknown/unregistered assets are not deleted. Pending assets cannot be reassigned; cleanup runs in batches of up to five with at least 60 seconds between attempts, using server-side signed Destroy requests. If cleanup fails, it remains pending for later owner dashboard visits; no general deletion API remains. Temporary legacy read compatibility prevents missing images before migration and can be removed once production migration is verified. Live deletion and deployment are not yet verified. Cloudinary backups and cached copies may persist.
 - Paid-service quotas, deployed behavior and test results require separate verification.
+
+## Engineering documentation review — 2026-12-22
+
+- Expanded [README.md](../README.md) with all 52 tracked file descriptions, technology stack, architecture, order/data flow, feature inventory, AuthN/AuthZ, API contract, RTDB schema/indexes, existing optimizations and prioritized recommendations.
+- No product, API, database or UI behavior was changed. Clarified the active simplified order controls versus legacy routes, current delivery-fee behavior, CSV price/request limits and the retained deletion-workflow limitation.
+- [CI for the reviewed main commit](https://github.com/DynamicAk/SunnyStore/actions/runs/50599221581) succeeded, including emulator security checks; live production deployment and service configuration remain unverified.
 
 ## Maintenance
 
