@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-20 | Updated for the PWA install control, horizontal discounts and animated jelly bag.
+Last reviewed: 2026-12-22 | Owner-controlled customer storefront display modes.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -10,7 +10,7 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | --- | --- |
 | Mobile storefront, guest access and saved customer details; no customer OTP/password | public/index.html, public/js/shop.js, public/js/core.js |
 | Shared English/Hindi/Hinglish alias, partial and typo-tolerant search; voice search where browser supports it | public/js/search.js, public/js/shop.js |
-| Category filters, product sorting, catalogue browsing and product details | public/js/shop.js |
+| Category chips, compact category and price range filter popup beside product count, sorting, catalogue browsing and product details | public/js/shop.js |
 | Packaged and loose products, weight/quantity variants and budget-to-weight calculator | public/js/shop.js, public/js/search.js, server/store.js |
 | Compact product cards: single-variant weight and price or one combined multi-variant price/weight selector (no duplicate price row or Option label), alongside fixed-size Add and quantity controls; crossed-out original price on the left and current offer price on the right in one row, cart and cart persistence | public/js/shop.js, public/css/store.css, server/store.js |
 | Favourites and customer profile editing | public/js/shop.js, server/store.js |
@@ -19,17 +19,23 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | Store contact and manually opened WhatsApp links | public/js/shop.js, public/js/core.js |
 | Compact profile menu, responsive layout, shared purple-gradient primary/cart controls, lavender light and matching dark theme, active-navigation highlight | public/js/shop.js, public/css/store.css |
 
-Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons remain unchanged. Discounted prices are horizontal on both single-variant cards and the closed multi-variant selector; the opened native option list describes the original and new price in text because native option styling is browser-controlled. The lightweight inline SVG jelly-bag companion uses the cart subtotal in paise: zero sad, positive below ₹500 smiling, ₹500 to below ₹1,000 grinning with teeth, ₹1,000 and above golden with sparkling eyes. The face updates as the cart increases or decreases, with a 2-second blink, idle jiggle and add bounce; background/offscreen and reduced-motion behavior is preserved.
+Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons remain unchanged. Discounted prices remain horizontal on single-variant cards and the unchanged closed multi-variant selector. Opening the catalogue selector shows a compact scrollable dialog with only weight and current selling price, lowest to highest (loose prices per kg). The product detail native selector is unchanged. The icon beside the result count opens a compact modal with scrollable category choices, optional INR minimum and maximum, Apply and Reset. Price filters match any available variant selling price (per kg for loose items), combine with search, category chips, sorting and favourites, and use the existing local catalogue without extra API reads. Existing selected variants and cart quantities are retained. The lightweight inline SVG jelly-bag companion uses the cart subtotal in paise: zero sad, positive below ₹500 smiling, ₹500 to below ₹1,000 grinning with teeth, ₹1,000 and above golden with sparkling eyes. The face updates as the cart increases or decreases, with a 2-second blink, idle jiggle and add bounce; background/offscreen and reduced-motion behavior is preserved.
+
+### Customer storefront display mode
+
+- The owner-only dashboard Quick Actions toggle saves a global `shopSettings.customerProductView` preference: Catalogue (default) or Individual. Catalogue keeps the existing customer product card and size/price dropdown; Individual renders each enabled variant as a separate card with its own weight, current/old price and fixed Add/quantity controls. Every card reuses its parent product image, category and IDs; no extra product/variant records or images are created.
+- Customer search, category/price filters, sorting and displayed counts operate on the chosen display units; individual price filtering matches each variant's effective price, including loose per-kg rates. Existing cart and product-level favourites keep their IDs. Opening an individual card preselects its variant in the existing detail view.
+- Public catalogue responses include the mode, and existing customer account refreshes read the one small setting so open customer sessions catch up on foreground/periodic sync (normally up to 3 minutes while online). Cached/offline clients retain their last known mode. The demo preview shares only this preference across tabs of the same browser, not real store data. Owner product-management cards, editing and CSV behavior are unchanged.
 
 ## Owner application
 
 | Implemented feature | Main implementation |
 | --- | --- |
 | Password sign-in and owner-only role checks; no separate admin interface | public/owner/index.html, public/js/staff.js, netlify/functions/api.mjs, server/store.js |
-| Dashboard, order counts, refresh and optional new-order sound | public/js/staff.js |
+| Dashboard, order counts, header refresh and optional new-order sound, Customer View quick-action toggle | public/js/staff.js, public/css/store.css, server/store.js |
 | Simplified order controls: Accept, Reject, Mark Completed; synchronized order status | public/js/staff.js, public/js/shop.js, server/store.js |
 | Order summaries with customer/order details, status colors and formatted WhatsApp message | public/js/staff.js, public/css/store.css, public/js/core.js |
-| Product creation/editing, images, variants, loose/packaged types, offer prices, disabling/deletion | public/js/staff.js, server/store.js |
+| Product creation/editing, images, variants, loose/packaged types, offer prices, reversible customer visibility and confirmed permanent deletion | public/js/staff.js, server/store.js |
 | Product list, category filtering, search, voice input, bulk price editing | public/js/staff.js, public/js/search.js, server/store.js |
 | CSV product upload/download (up to 500 rows), repeat-safe updates, stable product/variant IDs, new size variants, persistent results with row-level rejection reasons and downloadable error CSV | public/js/staff.js, public/js/product-csv.js, public/css/store.css, server/store.js |
 | Category management, default grocery categories and Other fallback | public/js/staff.js, server/store.js |
@@ -38,11 +44,17 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | Manual product/order exports and JSON backup/recovery | public/js/staff.js, netlify/functions/api.mjs, server/store.js |
 | Compact navigation, shared purple/lavender light and dark theme, responsive product and order layouts; operational status colors unchanged | public/js/staff.js, public/css/store.css |
 
+### Product visibility and deletion
+
+- The owner product action menu opens upward when the downward menu would overlap the mobile navigation. The owner product menu exposes **Not Visible to Customer**, **Make Visible to Customer**, and **Delete Product**. Hiding retains the product, all sizes, prices, images and favourites; the server excludes it from new catalogue purchases. Legacy soft-deleted products appear hidden, can be shown or edited, and remain hidden after CSV updates.
+- Delete Product requires explicit confirmation and removes the product and variants from the active database, its legacy stock entries and existing favourite references. Existing orders, order revisions and analytics remain intact. Stale edit requests from the updated editor are rejected rather than recreating a removed product. Older cached clients' delete/recover actions remain non-destructive.
+- After deletion, exact unreferenced Sunny Store-managed image URLs from the configured Cloudinary account enter the existing bounded signed cleanup queue, which protects other products (including hidden ones), store logos and legacy category images. Unknown or shared images are kept. A failed provider deletion retries on a later owner dashboard visit; backups/CDN caches may retain copies. Customer catalogue caches refresh on their normal schedule; checkout validates current product availability.
+
 ### CSV import behavior
 
 - The existing required columns are Product Name, Category, Type, Size and Price; optional Offer Price, Minimum Weight, Description, Image URL, Product ID and Variant ID are supported. The Products tab export includes stable IDs for precise re-imports. Older CSVs without IDs match normalized name + category and variant type + size.
-- Matching rows update changed values without replacing IDs, deleting other variants, or changing disabled/deleted flags. New sizes are added to the existing product; identical rows are skipped. Rename, category moves and size edits should use exported IDs. Ambiguous matches, stale IDs, conflicting duplicate rows and invalid values are rejected. Deleted products must be recovered manually.
-- Blank optional fields preserve existing valid values (an offer above a newly reduced price is cleared). A supplied valid Cloudinary URL replaces the primary image on an existing product; other images are preserved where possible. New products can retain up to three provided images. No automatic Cloudinary deletion occurs.
+- Matching rows update changed values without replacing IDs, deleting other variants, or making hidden products visible. New sizes are added to the existing product; identical rows are skipped. Rename, category moves and size edits should use exported IDs. Ambiguous matches, stale IDs, conflicting duplicate rows and invalid values are rejected. Permanently deleted product/variant IDs are invalid; a name-only row can create a new product.
+- Blank optional fields preserve existing valid values (an offer above a newly reduced price is cleared). A supplied valid Cloudinary URL replaces the primary image on an existing product; other images are preserved where possible. New products can retain up to three provided images. CSV imports do not trigger Cloudinary deletion.
 - After a successful import, a single manually dismissible modal reports added, updated, unchanged and rejected **rows**, plus new product and additional variant counts. It shows the original CSV line number, product and reason for each rejection. Error CSV downloads include the original columns, line number, reason and original malformed text where applicable; cells are protected against spreadsheet formula injection. Existing ordinary four-second notification toasts are unchanged. No import history or image library is added.
 
 ## Images and data
@@ -52,7 +64,7 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | Signed Cloudinary uploads; manual image selection/replacement; up to three product images | public/js/staff.js, netlify/functions/api.mjs, server/store.js |
 | WebP compression with 800px resize and target file size of 100 KB; Cloudinary URL validation | public/js/staff.js, server/store.js |
 | Manual product image URLs only; generic placeholder and failed-load fallback for missing images | public/js/shop.js, public/js/staff.js, server/product-images.js, server/store.js |
-| One-time legacy image retirement on the owner dashboard: preserve existing resolved product images, remove old registrations, and clean only proven unused registered assets via signed Cloudinary Destroy requests | server/legacy-image-migration.js, server/retired-image-cleanup.js, netlify/functions/api.mjs |
+| Legacy image retirement and permanent-product image cleanup on the owner dashboard: preserve existing resolved product images, remove old registrations, and clean only proven unused managed assets via signed Cloudinary Destroy requests | server/legacy-image-migration.js, server/retired-image-cleanup.js, netlify/functions/api.mjs |
 | Existing notifications use shared floating, dismissible four-second toasts in both themes; no new notifications for silent cart actions | public/js/core.js, public/css/store.css, public/index.html, public/owner/index.html |
 | Firebase Authentication and Realtime Database persistence; product image URL references | public/js/core.js, server/firebase-store.js, server/store.js |
 | API access controls, database rules, server validation, transaction writes and order submission idempotency | netlify/functions/api.mjs, firebase/database.rules.json, server/store.js |
@@ -72,8 +84,14 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 - Order UI exposes three owner decisions. Older status/revision/cancellation paths still exist in backend code; do not present them as current owner actions.
 - Customer-facing privacy/deletion request menu entries are removed; owner deletion-processing code and backend routes still exist. Retain or change deliberately, not by assumption.
 - Global owner search across all unloaded product pages is not complete. Rate limiting is optional and requires configuration; production activation is not established by this review.
-- Image Library, automatic matching for new products, reusable image picker, category defaults, asset listing and public-facing owner deletion controls are removed. Manual upload, camera, replacement, CSV image URLs and generic placeholders remain. On the first authenticated owner dashboard request with Cloudinary configured, existing automatically resolved images are saved as ordinary product URLs, then legacy library records are removed. Only exact app-generated IDs from known library registrations (including retry records) that are unreferenced by products, store logo or legacy category images are queued for cleanup. Unknown/unregistered assets are not deleted. Pending assets cannot be reassigned; cleanup runs in batches of up to five with at least 60 seconds between attempts, using server-side signed Destroy requests. If cleanup fails, it remains pending for later owner dashboard visits; no general deletion API remains. Temporary legacy read compatibility prevents missing images before migration and can be removed once production migration is verified. Live deletion and deployment are not yet verified. Cloudinary backups and cached copies may persist.
+- Image Library, automatic matching for new products, reusable image picker, category defaults, asset listing and public-facing owner deletion controls are removed. Manual upload, camera, replacement, CSV image URLs and generic placeholders remain. On the first authenticated owner dashboard request with Cloudinary configured, existing automatically resolved images are saved as ordinary product URLs, then legacy library records are removed. Only exact app-generated IDs from known library registrations (including retry records) that are unreferenced by products, store logo or legacy category images are queued for cleanup. Permanent product deletion can also queue exact managed IDs from the removed product, after protecting all remaining references. Unknown/unmanaged assets are not deleted. Pending assets cannot be reassigned; cleanup runs in batches of up to five with at least 60 seconds between attempts, using server-side signed Destroy requests. If cleanup fails, it remains pending for later owner dashboard visits; no general deletion API remains. Temporary legacy read compatibility prevents missing images before migration and can be removed once production migration is verified. Live deletion and deployment are not yet verified. Cloudinary backups and cached copies may persist.
 - Paid-service quotas, deployed behavior and test results require separate verification.
+
+## Engineering documentation review — 2026-12-22
+
+- Expanded [README.md](../README.md) with all 52 tracked file descriptions, technology stack, architecture, order/data flow, feature inventory, AuthN/AuthZ, API contract, RTDB schema/indexes, existing optimizations and prioritized recommendations.
+- No product, API, database or UI behavior was changed. Clarified the active simplified order controls versus legacy routes, current delivery-fee behavior, CSV price/request limits and the retained deletion-workflow limitation.
+- [CI for the reviewed main commit](https://github.com/DynamicAk/SunnyStore/actions/runs/50599221581) succeeded, including emulator security checks; live production deployment and service configuration remain unverified.
 
 ## Maintenance
 

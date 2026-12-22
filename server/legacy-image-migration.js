@@ -80,16 +80,40 @@ export function migrateLegacyImages(db, cloud) {
   return true;
 }
 
-// Recheck all references inside a transaction. A tombstone prevents the
-// normal product/CSV/restore flows from attaching a retiring asset.
-export function reserveRetiredAssets(db, operation, now) {
-  const migration = db.imageMigration;
-  if (!migration?.complete || now - (migration.lastAttempt || 0) < 60000) return [];
+function protectedImageKeys(db) {
   const protectedKeys = new Set();
   const protect = url => deletionKeys(url).forEach(key => protectedKeys.add(key));
   protect(db.shopSettings?.logo);
   for (const p of Object.values(db.products || {})) Object.values(p.images || {}).forEach(protect);
   for (const c of Object.values(db.categories || {})) protect(c.image);
+  return protectedKeys;
+}
+
+// Queue exact Sunny Store-managed assets only after product removal and
+// after legacy references have been materialized.
+export function retireProductImages(db, images, cloud, now) {
+  if (!db.imageMigration?.complete || !cloud) return;
+  const protectedKeys = protectedImageKeys(db);
+  for (const url of Object.values(images || {})) {
+    if (!safeImage(url, cloud)) continue;
+    const id = imagePublicId(url);
+    if (!id) continue;
+    const key = assetKey(id);
+    if (protectedKeys.has(key) || db.imageDeletion?.assets?.[key]) continue;
+    db.imageDeletion ??= {};
+    db.imageDeletion.assets ??= {};
+    db.imageMigration.pending ??= {};
+    db.imageDeletion.assets[key] = {status:'retired',at:now};
+    db.imageMigration.pending[key] = id;
+  }
+}
+
+// Recheck all references inside a transaction. A tombstone prevents the
+// normal product/CSV/restore flows from attaching a retiring asset.
+export function reserveRetiredAssets(db, operation, now) {
+  const migration = db.imageMigration;
+  if (!migration?.complete || now - (migration.lastAttempt || 0) < 60000) return [];
+  const protectedKeys = protectedImageKeys(db);
   const eligible = [];
   const queue = Object.entries(migration.pending || {}).sort(([a],[b]) => (db.imageDeletion?.assets?.[a]?.at || 0) - (db.imageDeletion?.assets?.[b]?.at || 0));
   for (const [key,id] of queue) {

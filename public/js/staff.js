@@ -156,6 +156,8 @@ function ownerIcon(name) {
     refresh: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
     sound: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9a4 4 0 0 1 0 6', 'M19 6a8 8 0 0 1 0 12'],
     mute: ['M3 9v6h4l5 4V5L7 9H3', 'M16 9l6 6', 'M22 9l-6 6'],
+    catalogue: ['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
+    individual: ['M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12'],
     profile: ['M4 21v-2a8 8 0 0 1 16 0v2', 'M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0'],
   };
   for (const d of paths[name]) {
@@ -208,6 +210,7 @@ function ownerOrderControls() {
 }
 function signIn() {
   root.dataset.staffView = 'signin';
+  document.querySelector('header .owner-order-controls')?.remove();
   if (session.preview) {
     root.replaceChildren(panel('Development demo — mock data only', button('Enter owner demo', run(async () => { await session.signIn('owner@demo.invalid', ''); await refresh(); }), 'primary')));
     return;
@@ -449,6 +452,7 @@ function productEditor(product = {}) {
       for (const file of imageFiles) uploaded.push(await upload(file));
       await save('product', {
         id: product.id,
+        editExisting: Boolean(product.id),
         name: titleCase(data.name),
         description: data.description,
         keywords: data.keywords,
@@ -473,7 +477,7 @@ function productEditor(product = {}) {
     el('div', { class: 'product-image-choices' }, field('Choose image files', files), field('Take photo (camera)', camera)),
     el('p', { class: 'muted' }, 'Up to three images in total.'),
     pendingPreview,
-    el('label', {}, checked('available', product.enabled !== false), 'Product enabled'),
+    el('label', {}, checked('available', !product.deleted && product.enabled !== false), 'Visible to customers'),
     variants,
     button('Add another size', () => addVariant()),
   );
@@ -555,13 +559,13 @@ function productActions() {
 function exportCatalog() {
   download('sunny-products.csv',csv([
     ['Product Name','Category','Type','Size','Price','Offer Price','Minimum Weight','Description','Image URL','Product ID','Variant ID'],
-    ...list(state.products).filter(p=>!p.deleted).flatMap(p=>list(p.variants).map(v=>[p.name,state.categories?.[p.category]?.name,v.type,v.label,v.price/100,v.offer==null?'':v.offer/100,v.min,p.description,p.images?.[0],p.id,v.id]))
+    ...list(state.products).flatMap(p=>list(p.variants).map(v=>[p.name,state.categories?.[p.category]?.name,v.type,v.label,v.price/100,v.offer==null?'':v.offer/100,v.min,p.description,p.images?.[0],p.id,v.id]))
   ]),'text/csv');
 }
 function updateBulkBar() {
   const bar=document.querySelector('#owner-bulk-bar');
   if(!bar)return;
-  const rows=ownerProductRows().filter(p=>!p.deleted);
+  const rows=ownerProductRows();
   const chosen=rows.filter(p=>selectedProducts.has(p.id));
   bar.replaceChildren(el('label',{},el('input',{type:'checkbox',checked:rows.length>0&&chosen.length===rows.length,disabled:!rows.length,onchange:e=>{rows.forEach(p=>e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id));updateOwnerResults();}}),'Select All'),el('span',{},chosen.length+' Selected'),...(chosen.length ? [button('Bulk Prices',()=>openBulkPrices(chosen)),button('Clear',()=>{selectedProducts.clear();updateOwnerResults();})] : []));
 }
@@ -584,22 +588,37 @@ function ownerProductCards() {
   if(!rows.length)return [el('p',{class:'muted'},'No matching products.')];
   return rows.map(p=>{
     const options=list(p.variants).filter(v=>v.enabled!==false),price=ownerProductPrice(p);
-    const label=p.deleted?'Deleted':p.enabled===false?'Hidden':!options.length?'No Active Options':options.length===1?options[0].label:options.length+' Options';
+    const hidden=p.deleted || p.enabled===false;
+    const label=hidden?'Not Visible to Customer':!options.length?'No Active Options':options.length===1?options[0].label:options.length+' Options';
     const editor=el('details',{class:'catalog-editor'},el('summary',{},'Edit Product'));
     editor.addEventListener('toggle',()=>{if(editor.open&&editor.children.length===1)editor.append(productEditor(p));});
     const menu=el('details',{class:'catalog-menu'},el('summary',{'aria-label':'Actions for '+titleCase(p.name)},'⋮'),
       el('div',{class:'catalog-menu-popup'},
         button('Edit Product',()=>{editor.open=true;menu.open=false;}),
-        button(p.deleted?'Recover Product':'Delete Product',run(async()=>{
+        button(hidden?'Make Visible to Customer':'Not Visible to Customer',run(async()=>{
           menu.open=false;
-          if(confirm((p.deleted?'Recover ':'Delete ')+p.name+'?'))await save('productState',{id:p.id,mode:p.deleted?'recover':'delete'});
+          await save('productState',{id:p.id,mode:hidden?'show':'hide'},hidden?'Product visible to customers.':'Product hidden from customers.');
+        })),
+        button('Delete Product',run(async()=>{
+          menu.open=false;
+          if(!confirm('Permanently delete '+p.name+' and all its sizes? This cannot be undone. Existing orders will be preserved.'))return;
+          await save('productState',{id:p.id,mode:'purge',confirmPermanent:true},'Product permanently deleted.');
+          selectedProducts.delete(p.id);
         }))));
     menu.addEventListener('toggle',()=>{
-      if(menu.open) document.querySelectorAll('.catalog-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
+      if(!menu.open)return;
+      document.querySelectorAll('.catalog-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
+      const summary=menu.querySelector('summary');
+      const popup=menu.querySelector('.catalog-menu-popup');
+      const nav=document.querySelector('.owner-bottom-nav');
+      const navRect=nav?.getBoundingClientRect();
+      const bottom=navRect?.height?Math.min(window.innerHeight,navRect.top):window.innerHeight;
+      const rect=summary.getBoundingClientRect();
+      menu.classList.toggle('opens-up',rect.bottom+popup.offsetHeight+4>bottom && rect.top>popup.offsetHeight+4);
     });
     menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},
-      el('input',{type:'checkbox','aria-label':'Select '+p.name,disabled:!!p.deleted,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
+      el('input',{type:'checkbox','aria-label':'Select '+p.name,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
       p.images?.[0]?el('img',{class:'catalog-thumb',src:p.images[0],alt:'',loading:'lazy',onerror:e=>{const img=e.currentTarget;img.replaceWith(el('span',{class:'catalog-thumb'},ownerIcon('products')));}}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
       el('div',{class:'catalog-info'},el('strong',{},titleCase(p.name)),el('small',{},[label,Number.isFinite(price)?(options.length>1?'From ':'')+money(price):''].filter(Boolean).join(' · '))),
       button('Edit',()=>{editor.open=!editor.open;}),menu),editor);
@@ -914,6 +933,27 @@ function owner() {
     ),
   ];
 }
+let changingCustomerView = false;
+function customerViewButton() {
+  const mode = state.shopSettings?.customerProductView === 'individual' ? 'individual' : 'catalogue';
+  const next = mode === 'catalogue' ? 'individual' : 'catalogue';
+  return el('button', {type:'button', class:'secondary customer-view-toggle', disabled:changingCustomerView,
+    'aria-label':'Customer view: '+mode+'. Switch to '+next, title:'Change how customers browse products',
+    'data-mode':mode, onclick:run(async () => {
+      if (changingCustomerView) return;
+      changingCustomerView = true;
+      try {
+        await api('settings', {customerProductView:next});
+        if (state) {
+          state.shopSettings = {...state.shopSettings,customerProductView:next};
+          notice('Customer view: '+titleCase(next),'success');
+        }
+      } finally {
+        changingCustomerView = false;
+        if (state && tab === 'Dashboard') render();
+      }
+    })}, ownerIcon(mode), el('span', {}, titleCase(mode)),el('small',{},'Customer view'));
+}
 function dashboard() {
   const orders = overview();
   const metric = (label, value) => el('div', { class: 'panel staff-metric' },
@@ -927,7 +967,7 @@ function dashboard() {
       metric('Awaiting confirmation', orders.filter(o => o.status === 'revision').length)),
     el('section', { class: 'panel stack' }, el('h2', {}, 'Quick actions'),
       el('div', { class: 'staff-quick-actions' }, button('Add product', () => go('Products', true), 'primary'),
-        button('View orders', () => go('Orders')))),
+        customerViewButton(), button('View orders', () => go('Orders')))),
     el('h2', {}, 'Recent orders'),
     ...orders.slice(0, 5).map(orderView),
     orders.length ? null : el('p', {}, 'No orders yet.'),
@@ -977,6 +1017,8 @@ function render() {
     const header = document.querySelector('header .top');
     if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; }
     header.querySelector('.header-search')?.remove();
+    header.querySelector('.owner-order-controls')?.remove();
+    if (tab === 'Dashboard') header.append(ownerOrderControls());
     if (['Products','Categories'].includes(tab)) header.append(ownerHeaderSearch());
 
     ownerMenu.append(
@@ -1034,7 +1076,7 @@ function render() {
       el(
         'section',
         { class: 'workspace-content', 'aria-label': tab },
-        ownerPage ? (tab === 'Dashboard' ? ownerOrderControls() : null) : el(
+        ownerPage ? null : el(
           'section',
           { class: 'panel dashboard-status' },
           el('p', { id: 'live-counts', 'aria-live': 'polite' }),
@@ -1072,6 +1114,7 @@ function showOwnerOffline() {
   state = undefined; pages = {}; known.clear(); openedOrder = undefined;
   if (activeOwnerSpeech) { activeOwnerSpeech.abort(); activeOwnerSpeech = undefined; }
   document.querySelector('header .header-search')?.remove();
+  document.querySelector('header .owner-order-controls')?.remove();
   root.dataset.staffView = 'offline';
   root.replaceChildren(panel('You are offline', el('p', {role:'status'}, 'Reconnect to sign in and manage orders, products or customer records. No private records are available offline.'),
     el('a', {class:'owner-entry-link', href:'/'}, 'Back to shopping')));

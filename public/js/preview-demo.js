@@ -1,5 +1,6 @@
 import { catalog, dashboard, mutate, DEFAULTS } from '../../server/store.js';
 const key = 'sunny-preview-mock-v1';
+const viewKey = 'sunny-preview-customer-view-v1';
 const seed = () => ({
   shopSettings: { ...DEFAULTS },
   userRoles: { owner: 'owner' },
@@ -33,6 +34,10 @@ try { const saved = sessionStorage.getItem(key); if (saved) state = JSON.parse(s
 export async function mockApi(action, data, role) {
   const url = new URL('/api/' + action, 'https://mock.invalid');
   const name = url.pathname.split('/').at(-1);
+  try {
+    const view = localStorage.getItem(viewKey);
+    if (['catalogue','individual'].includes(view)) state.shopSettings.customerProductView = view;
+  } catch {}
   if (name === 'config') return { demo: true, preview: true };
   if (name === 'catalog') return catalog(state);
   const identity = { uid: role, provider: role === 'customer' ? 'anonymous' : 'password' };
@@ -54,6 +59,9 @@ export async function mockApi(action, data, role) {
   const working = structuredClone(state);
   const result = mutate(working, identity, name, data, {id:crypto.randomUUID(),now:Date.now()});
   state = working;
+  if ((name === 'settings' && data?.customerProductView !== undefined) || name === 'restore') {
+    try { localStorage.setItem(viewKey, state.shopSettings.customerProductView === 'individual' ? 'individual' : 'catalogue'); } catch {}
+  }
   try { sessionStorage.setItem(key, JSON.stringify(state)); } catch {}
   return result;
 }

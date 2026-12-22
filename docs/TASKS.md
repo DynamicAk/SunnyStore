@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-20 | Updated for the PWA install control, horizontal discounts and animated jelly bag.
+Last reviewed: 2026-12-22 | Compact customer size options and category/price filters.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -115,3 +115,54 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Add browser coverage for horizontal discount layout at 320–1024px, mocked native install prompt and header fit, downward/upward mood transitions, and reduced motion.
 - Local verification: 46 unit tests and production build passed; four focused browser tests passed. Visually reviewed a 390px customer storefront using demo data. Full regression suite: all 26 browser tests passed (temporary Chromium executable; no project dependency changes).
 - [ ] Verify actual Chrome installation on an eligible Android device, GitHub CI, Firebase emulator tests and Netlify production deployment. The browser tests mock the install event and do not install an app on a real phone.
+
+## Repository documentation and engineering review — 2026-12-22
+
+- [x] Review the latest main source tree, original README, current FEATURES/TASKS, architecture, client/backend modules, rules, configuration and test sources.
+- [x] Replace README with a complete technical overview, all 52 tracked file descriptions, implemented features, authentication and authorization, data/API model, optimization inventory, setup/operations and prioritized recommendations.
+- [x] Update FEATURES.md and this tracker; distinguish implemented behavior from proposals and historic requirements.
+- Verification: [GitHub Actions run for reviewed main commit ed6201f](https://github.com/DynamicAk/SunnyStore/actions/runs/50599221581) completed successfully (unit, build, browser and Firebase emulator security checks). This documentation change does not modify runtime code, and application tests were not rerun locally. No live store data, credentials, Cloudinary assets or deployments were changed.
+
+### Proposed engineering roadmap (not implemented)
+
+- [ ] Align customer consent/deletion workflow and decide a persisted final delivery-fee policy; test both.
+- [ ] Confirm production rate-limit activation, access rules and abuse protection; establish privacy retention and recovery procedures.
+- [ ] Measure RTDB bandwidth and transaction retries; narrow broad store transactions without losing atomicity or idempotency.
+- [ ] Page customer order history with a bounded per-customer summary projection; avoid N+1 reads.
+- [ ] Split owner dashboard reads, implement global catalogue search/pagination and improve bulk-import lookup efficiency.
+- [ ] Establish data retention and backup/restore schema validation, synthetic staging recovery checks, and cost/latency monitoring.
+- [ ] Refine resource-specific change signals and public catalogue caching; modularize large frontend files with regression coverage.
+- [ ] Verify live Chrome install, Netlify deployment, attachment/camera behavior and Cloudinary retirement using approved isolated testing; review obsolete routes only after compatibility review.
+
+
+## Product visibility and permanent deletion — 2026-12-22
+
+- [x] Separate reversible Not Visible to Customer / Make Visible to Customer from confirmed owner-only permanent deletion, including products previously soft-deleted.
+- [x] Preserve hidden products and their metadata during CSV updates; reject purged IDs, allow name-only reimport as a new product.
+- [x] Remove product, sizes, existing favourites and legacy stock entries on confirmed purge; preserve historical orders, revisions and analytics. Reject stale edits from the updated UI. Keep legacy cached delete requests non-destructive.
+- [x] Queue only exact unreferenced managed Cloudinary product images using the existing signed cleanup flow; protect shared images, logo and legacy category images.
+- [x] Add unit and browser regression coverage for visibility, confirmation, access control, stale edits/IDs, orders and image reference safety.
+- Local verification: all 50 unit tests, syntax checks and production build passed. The focused browser regression was added but could not start because the local Chromium executable was missing; pending GitHub CI.
+- [ ] Verify CI, Firebase emulator security checks, production deployment and actual provider cleanup. No live store data or Cloudinary assets were modified by tests.
+
+
+## Compact customer size options and catalogue filters — 2026-12-22
+
+- [x] Keep the closed catalogue variant face, horizontal crossed old/current prices and fixed Add/stepper dimensions. Replace only the opened native catalogue list with a compact, accessible, scrollable dialog showing weight and effective selling price in ascending order; leave the detail selector unchanged.
+- [x] Add a small filter icon beside the product count, with a scrollable category list and optional minimum/maximum current price. Apply or reset using the same category state as existing chips; combine with search, favourite and sort controls without extra API reads. Match any available pack price or loose per-kg rate.
+- [x] Add browser regression coverage for sorting and compact option labels, selection/cart preservation, category and price filters and reset. Revise previous visibility/purge browser test after the earlier CI timed out; verify directly against the synthetic demo catalogue and backup.
+- Local verification: 50 unit tests, syntax checks and production build passed. Browser CI for previous commit 55bd1a7: 26 passed, 1 timed out (new deletion test); Firebase emulator job passed. CI for commit 08262b4: 27 browser tests passed, including both new catalogue tests; the owner deletion test found that bottom navigation intercepted the menu. Firebase emulator security checks passed; Netlify preview deployed. Local Chromium is unavailable.
+- [ ] Verify GitHub browser CI and Netlify preview on mobile. No production data or assets touched.
+
+- [x] Correct owner action menu positioning to open upward when space below is insufficient, keeping Delete Product accessible above the fixed navigation.
+- CI verification: [run 51114231945](https://github.com/DynamicAk/SunnyStore/actions/runs/51114231945) succeeded for 22aa6da, including the owner menu fix.
+
+
+## Owner-controlled customer product views — 2026-12-22
+
+- [x] Relocate dashboard-only refresh and order sound controls to the owner header; insert a compact Customer View mode toggle between Add Product and View Orders.
+- [x] Persist validated owner-only Catalogue/Individual preference via the existing settings API; default to Catalogue for older databases. Publish only the mode in public catalogue and customer account responses, using existing account refresh scheduling to update online customers.
+- [x] Render one card per available variant in Individual mode, with inherited product images, original stable IDs, prices and existing cart/favourite behavior. Preserve the original grouped Catalogue mode, selected detail variant, owner product management, checkout and CSV semantics.
+- [x] Add unit and browser coverage for owner-only setting validation, view switches, unchanged records/owner rows, variant prices and images, cart persistence, filters and detail selection.
+- Local verification: 51 unit tests, production build and JS syntax checks passed. Browser tests await GitHub CI because local Chromium is unavailable. No production record, credential or image changed.
+- [ ] Verify browser CI and Netlify preview for the new mode; production rollout requires separate approval.

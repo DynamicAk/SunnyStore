@@ -1409,6 +1409,7 @@ html[data-customer-theme="dark"] .profile-menu-symbol { color:#B8A5FF; }
 .owner-interface :is(.catalog-menu,.catalog-tools) summary::-webkit-details-marker { display:none; }
 .owner-interface .catalog-menu[open] { z-index:5; }
 .owner-interface .catalog-menu-popup { position:absolute; right:0; top:calc(100% + 4px); z-index:21; min-width:154px; display:grid; gap:3px; padding:5px; border:1px solid #b1a7c166; border-radius:10px; background:var(--card-bg,#fff); box-shadow:0 6px 20px #0002; }
+.owner-interface .catalog-menu.opens-up .catalog-menu-popup { top:auto; bottom:calc(100% + 4px); }
 .owner-interface .catalog-menu-popup button { display:block; width:100%; text-align:left; white-space:nowrap; min-height:40px; }
 html[data-customer-theme="dark"] .owner-interface .catalog-menu-popup { background:#251b35; }
 .owner-interface .catalog-menu-popup button:last-child { color:#b42318; }
@@ -1621,3 +1622,88 @@ header .top .pwa-install:hover { background:var(--sunny-active); }
 }
 #app[data-view="shop"] .catalog-card .catalog-price-pair del { flex:none; font-size:.88em; }
 #app[data-view="shop"] .catalog-card .catalog-price-pair::-webkit-scrollbar { display:none; }
+
+/* Catalogue popups use the existing closed selector face, not native full-width option sheets. */
+#app[data-view="shop"] .catalog-variant-select .catalog-variant-trigger {
+  position:absolute; inset:0; width:100%; height:100%; min-height:0;
+  opacity:0; padding:0; margin:0; border:0; cursor:pointer;
+}
+.catalogue-popup {
+  position:fixed; inset:0; margin:auto; padding:6px;
+  width:min(240px,calc(100vw - 24px)); max-width:none;
+  max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain;
+  background:#27262b; color:#fff; border:1px solid #625b6b;
+  border-radius:14px; box-shadow:0 8px 28px #0005;
+  color-scheme:dark;
+}
+.catalogue-popup::backdrop { background:#17122166; }
+.variant-popup-list { display:grid; gap:2px; }
+.catalogue-popup .variant-popup-option {
+  display:grid; grid-template-columns:minmax(0,1fr) max-content 18px; align-items:center;
+  width:100%; min-height:40px; padding:7px 9px; gap:9px; margin:0;
+  border:0; border-radius:8px; font-size:.9rem; text-align:left;
+  background:transparent; color:#fff; box-shadow:none;
+}
+.catalogue-popup .variant-popup-option[aria-checked="true"] { background:#47375e; }
+.variant-popup-weight { overflow-wrap:anywhere; font-weight:500; }
+.variant-popup-option strong { white-space:nowrap; }
+.variant-popup-radio {
+  width:16px; height:16px; border:1.5px solid #b7b0c1; border-radius:50%;
+}
+.variant-popup-option[aria-checked="true"] .variant-popup-radio {
+  border:2px solid #c7adff; background:#c7adff; box-shadow:inset 0 0 0 3px #47375e;
+}
+.catalogue-popup button:focus-visible { outline:2px solid #c7adff; outline-offset:-2px; }
+.catalog-heading-actions { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-shrink:0; }
+#app[data-view="shop"] .catalog-heading { align-items:center; }
+#app[data-view="shop"] .catalog-filter-trigger {
+  display:grid; place-items:center; flex:none; width:34px; height:34px; min-height:34px;
+  padding:0; border-radius:9px; position:relative;
+}
+.catalog-filter-trigger svg { width:19px; height:19px; }
+.catalog-filter-trigger[data-active="true"]::after {
+  content:""; position:absolute; right:4px; top:4px; width:6px; height:6px;
+  border-radius:50%; background:#a37cff;
+}
+.catalogue-popup.filter-popup { width:min(290px,calc(100vw - 24px)); padding:12px; }
+.filter-form { display:grid; gap:10px; margin:0; }
+.filter-popup-heading { display:flex; align-items:center; justify-content:space-between; }
+.filter-popup-heading h2 { font-size:1.05rem; color:inherit; margin:0; }
+.catalogue-popup .filter-close { border:0; background:transparent; color:#fff; min-height:32px; width:32px; padding:0; font-size:1.35rem; }
+.filter-fieldset { min-width:0; padding:0; margin:0; border:0; }
+.filter-fieldset legend { font-size:.85rem; font-weight:700; color:#e8dcff; margin-bottom:4px; }
+.filter-category-list { max-height:min(180px,26dvh); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.filter-category-row {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:39px; padding:6px 8px; margin:0; font-size:.9rem; color:#fff;
+  border-radius:7px; cursor:pointer;
+}
+.filter-category-row:has(input:checked) { background:#47375e; }
+.filter-category-row input { accent-color:#bda1ff; margin:0; width:16px; height:16px; min-height:0; flex:none; }
+.filter-price-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.filter-price-row .field { min-width:0; margin:0; gap:3px; }
+.filter-price-row label { color:#e8dcff; font-size:.78rem; }
+.filter-price-row input { min-width:0; width:100%; height:36px; min-height:36px; padding:3px 7px; font-size:16px; background:#37343f; color:#fff; border:1px solid #716780; border-radius:7px; }
+.filter-popup-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.filter-popup-actions button { min-height:38px; padding:5px; }
+.filter-popup-actions .secondary { background:#37343f; border-color:#716780; color:#fff; }
+.filter-popup-actions .primary { background:#7951d0; color:#fff; border:0; }
+.filter-validation { color:#ffb4b4; font-size:.8rem; margin:0; }
+@media(max-width:350px) {
+  .catalog-heading-actions { gap:4px; }
+  #app[data-view="shop"] .catalog-filter-trigger { width:30px; height:30px; min-height:30px; }
+}
+
+/* Dashboard controls stay in the header; the customer mode switch never alters owner product rows. */
+.owner-interface header .owner-order-controls { margin:0 0 0 auto; gap:5px; flex:none; }
+.owner-interface header .owner-icon-action { width:36px; min-height:36px; padding:5px; }
+.owner-interface .staff-quick-actions { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:6px; align-items:stretch; }
+.owner-interface .staff-quick-actions > button { min-width:0; padding:6px; font-size:.88rem; white-space:normal; }
+.owner-interface .customer-view-toggle { display:grid; justify-items:center; align-content:center; gap:2px; min-width:70px; padding:4px 6px; color:var(--sunny-ink); line-height:1.1; }
+.customer-view-toggle svg { width:19px; height:19px; }
+.customer-view-toggle span { font-size:.77rem; font-weight:700; }
+.customer-view-toggle small { font-size:.61rem; }
+@media(max-width:360px) {
+  .owner-interface header .top:has(.owner-order-controls) .brand { font-size:.96rem; }
+  .owner-interface .staff-quick-actions > button { font-size:.77rem; }
+}
