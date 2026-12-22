@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-22 | Compact customer size options and category/price filters.
+Last reviewed: 2026-12-22 | Local owner product image editing.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -165,4 +165,14 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Render one card per available variant in Individual mode, with inherited product images, original stable IDs, prices and existing cart/favourite behavior. Preserve the original grouped Catalogue mode, selected detail variant, owner product management, checkout and CSV semantics.
 - [x] Add unit and browser coverage for owner-only setting validation, view switches, unchanged records/owner rows, variant prices and images, cart persistence, filters and detail selection.
 - Local verification: 51 unit tests, production build and JS syntax checks passed. Browser tests await GitHub CI because local Chromium is unavailable. No production record, credential or image changed.
-- [ ] Verify browser CI and Netlify preview for the new mode; production rollout requires separate approval.
+- [x] CI and Netlify preview passed for 04fbd29 ([run 51118842863](https://github.com/DynamicAk/SunnyStore/actions/runs/51118842863)); 51 unit and 29 browser tests plus emulator security checks. PR #7 merged into main with owner approval. Production behavior not independently verified.
+
+
+## Local owner product image editor — 2026-12-22
+
+- [x] Show compact thumbnail, Edit and Remove actions for saved images, new file selections and camera photos.
+- [x] Add browser-only crop margin controls, live brightness, plain-background removal/tolerance, Reset, Cancel and Apply.
+- [x] Keep edited files in the product form, preserve image order and the three-image limit, and upload only changed/new files when Save product is clicked. Preserve existing signed WebP compression and unchanged image URLs; do not overwrite/delete remote assets.
+- [x] Add unit coverage for cropping, edge-connected background removal, brightness and file validation; add browser tests for local/cancel/apply and replacement upload with mocked provider.
+- Local verification: 55 unit tests and production build passed. Browser tests pending GitHub CI (local Chromium unavailable). No real provider uploads or production data touched.
+- [ ] Verify CI and staging CORS/editing against an actual Cloudinary product image; no live production asset writes without owner approval.

@@ -795,3 +795,85 @@ test('owner switches customer storefront mode without changing the owner catalog
   await expect(cards.locator('.catalog-variant-trigger')).toBeVisible();
   await expect(page.getByRole('button',{name:/Cart · 1/})).toBeVisible();
 });
+
+test('owner can crop, brighten and remove a plain image background locally, cancel or apply without uploading', async ({context})=>{
+  const page=await signIn(context,true);
+  await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  await page.locator('.product-actions').getByRole('button',{name:'Add',exact:true}).click();
+  const editor=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Add new item',exact:true})});
+  const png=Buffer.from(await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=100;c.height=80;
+    const g=c.getContext('2d');g.fillStyle='#eeeeee';g.fillRect(0,0,100,80);
+    g.fillStyle='#643214';g.fillRect(35,20,30,40);return c.toDataURL('image/png').split(',')[1];
+  }),'base64');
+  let uploads=0;
+  await page.route('**/api/upload',route=>{uploads++;return route.abort();});
+  await editor.getByLabel('Choose image files').setInputFiles({name:'test.png',mimeType:'image/png',buffer:png});
+  await expect(editor.getByRole('img',{name:'Product image 1'})).toBeVisible();
+  const edit=editor.getByRole('button',{name:'Edit image 1',exact:true});
+  const popup=page.getByRole('dialog',{name:'Edit image 1'});
+  const canvas=popup.locator('canvas');
+  await edit.click();
+  await expect(canvas).toHaveAttribute('width','100');
+  await popup.getByText('Crop',{exact:true}).click();
+  await popup.getByLabel('Left',{exact:true}).evaluate(el=>{el.value=20;el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await expect(canvas).toHaveAttribute('width','80');
+  await popup.getByLabel('Brightness',{exact:true}).evaluate(el=>{el.value=120;el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await popup.getByLabel('Remove background',{exact:true}).check();
+  await expect.poll(()=>canvas.evaluate(c=>c.getContext('2d').getImageData(0,0,1,1).data[3])).toBe(0);
+  await expect.poll(()=>canvas.evaluate(c=>[...c.getContext('2d').getImageData(30,40,1,1).data])).toEqual([120,60,24,255]);
+  await popup.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(popup).toHaveCount(0);
+  await edit.click();
+  await expect(canvas).toHaveAttribute('width','100');
+  await popup.getByLabel('Brightness',{exact:true}).evaluate(el=>{el.value=120;el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await popup.getByRole('button',{name:'Apply changes'}).click();
+  await expect(popup).toHaveCount(0);
+  await expect(editor.getByText('Not uploaded yet')).toBeVisible();
+  expect(uploads).toBe(0);
+  await edit.click();
+  await expect.poll(()=>canvas.evaluate(c=>[...c.getContext('2d').getImageData(50,40,1,1).data])).toEqual([120,60,24,255]);
+  await popup.getByRole('button',{name:'Close',exact:true}).click();
+  await editor.getByRole('button',{name:'Remove image 1'}).click();
+  await expect(edit).toHaveCount(0);
+});
+
+test('editing an existing owner image uploads only the replacement on save and preserves image order',async({context})=>{
+  const page=await signIn(context,true);
+  const urls=['https://res.cloudinary.com/test/image/upload/first.png','https://res.cloudinary.com/test/image/upload/second.png'];
+  const replacement='https://res.cloudinary.com/test/image/upload/replacement.webp';
+  const png=Buffer.from(await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=40;c.height=30;
+    const ctx=c.getContext('2d');ctx.fillStyle='#884422';ctx.fillRect(0,0,40,30);
+    return c.toDataURL('image/png').split(',')[1];
+  }),'base64');
+  await page.route('**/api/dashboard?products=1',async route=>{
+    const response=await route.fetch(),data=await response.json();
+    data.products.milk.images=urls;
+    await route.fulfill({response,json:data});
+  });
+  await page.route('https://res.cloudinary.com/test/image/upload/**',route=>route.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:png}));
+  let signatures=0,uploads=0,submitted;
+  await page.route('**/api/upload',route=>{signatures++;return route.fulfill({json:{cloud:'test',signature:'mock'}});});
+  await page.route('https://api.cloudinary.com/v1_1/test/image/upload',route=>{
+    uploads++;
+    return route.fulfill({json:{secure_url:replacement},headers:{'Access-Control-Allow-Origin':'*'}});
+  });
+  await page.route('**/api/product',route=>{submitted=route.request().postDataJSON();return route.fulfill({json:{ok:true}});});
+  await page.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  const row=page.locator('#owner-product-results article').filter({has:page.getByText('Milk',{exact:true})});
+  await row.getByRole('button',{name:'Edit',exact:true}).click();
+  const edit=row.getByRole('button',{name:'Edit image 2',exact:true});
+  await edit.click();
+  const popup=page.getByRole('dialog',{name:'Edit image 2'});
+  await expect(popup.locator('canvas')).toHaveAttribute('width','40');
+  await popup.getByLabel('Brightness',{exact:true}).evaluate(el=>{el.value=110;el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await popup.getByRole('button',{name:'Apply changes'}).click();
+  await expect(popup).toHaveCount(0);
+  await expect(row.getByRole('img',{name:'Product image 1'})).toHaveAttribute('src',urls[0]);
+  expect(signatures).toBe(0);
+  await row.getByRole('button',{name:'Save product'}).click();
+  await expect.poll(()=>submitted?.images).toEqual([urls[0],replacement]);
+  expect(signatures).toBe(1);
+  expect(uploads).toBe(1);
+});

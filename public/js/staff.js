@@ -21,6 +21,7 @@ import {
 } from './core.js';
 import { createMatcher, voiceSearchLanguage } from './search.js';
 import { parseProductCSV, csv, errorCSV } from './product-csv.js';
+import { openProductImageEditor, validateImage } from './image-edit.js';
 const root = document.querySelector('#app'),
   ownerPage = true;
 let unsubscribe;
@@ -322,11 +323,7 @@ function orderView(order) {
   return el('article', { class: 'panel order-card staff-order', 'data-status': order.status }, details);
 }
 async function compress(file) {
-  if (
-    !['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'].includes(file.type) ||
-    file.size > 15000000
-  )
-    throw Error('Use a supported image under 15 MB.');
+  validateImage(file);
   const img = await createImageBitmap(file),
     ratio = Math.min(1, 800 / Math.max(img.width, img.height));
   const canvas = el('canvas', {
@@ -359,38 +356,39 @@ async function upload(file) {
 }
 function productEditor(product = {}) {
   const variants = el('div', { class: 'stack' }),
-    images = (product.images || []).filter(Boolean);
-  const preview = el('div', { class: 'row' }),
+    images = (product.images || []).filter(Boolean).map(url=>({url}));
+  const preview = el('div', { class: 'product-editor-images' }),
     files = input('uploads', '', { type: 'file', accept: 'image/*', multiple: true }),
     camera = input('camera', '', { type: 'file', accept: 'image/*', capture: 'environment' });
-  const pendingImages = [];
-  const pendingPreview = el('div', { class: 'stack' });
-  function showPending() {
-    pendingPreview.replaceChildren(...pendingImages.map((file, i) =>
-      el('div', { class: 'row between' }, el('span', {}, file.name),
-        button('Remove selected image ' + (i + 1), () => { pendingImages.splice(i, 1); showPending(); }))));
-  }
   for (const picker of [files, camera]) picker.addEventListener('change', () => {
     const chosen = [...picker.files];
     picker.value = '';
-    if (images.length + pendingImages.length + chosen.length > 3) { notice('Use up to three images.'); return; }
-    pendingImages.push(...chosen);
-    showPending();
+    if (images.length + chosen.length > 3) { notice('Use up to three images.'); return; }
+    try { chosen.forEach(validateImage); } catch(error) {notice(error.message,'error');return;}
+    images.push(...chosen.map(file=>({file})));
+    showImages();
   });
   function showImages() {
-    preview.replaceChildren(
-      ...images.map((url, i) =>
-        el(
-          'div',
-          {},
-          el('img', { src: url, alt: 'Product image ' + (i + 1), width: 70, loading: 'lazy' }),
-          button('Remove image ' + (i + 1), () => {
-            images.splice(i, 1);
-            showImages();
-          }),
-        ),
-      ),
-    );
+    preview.replaceChildren(...images.map((entry,i)=>{
+      const src=entry.file?URL.createObjectURL(entry.file):entry.url;
+      const img=el('img',{alt:'Product image '+(i+1),width:76,height:76});
+      if(entry.file) {
+        const release=()=>URL.revokeObjectURL(src);
+        img.addEventListener('load',release,{once:true});
+        img.addEventListener('error',release,{once:true});
+      }
+      img.src=src;
+      const edit=button('Edit image '+(i+1),run(async()=>{
+        await openProductImageEditor(entry,i+1,file=>{
+          const at=images.indexOf(entry);
+          if(at!==-1 && preview.isConnected) {images[at]={file};showImages();}
+        });
+      }));
+      return el('div',{class:'product-editor-image'},img,
+        el('div',{class:'product-editor-image-actions'},
+          edit,button('Remove image '+(i+1),()=>{images.splice(i,1);showImages();}),
+          entry.file?el('small',{class:'muted'},'Not uploaded yet'):null));
+    }));
   }
   showImages();
   function addVariant(v = {}) {
@@ -433,8 +431,8 @@ function productEditor(product = {}) {
   return form(
     'Save product',
     async (data, node) => {
-      const imageFiles = [...pendingImages];
-      if (images.length + imageFiles.length > 3) throw Error('Use up to three images.');
+      const imageEntries = [...images];
+      if (imageEntries.length > 3) throw Error('Use up to three images.');
       const lines = [...variants.children].map((row) => {
         const value = (name) => row.querySelector('[name=' + name + ']').value;
         const ticked = (name) => row.querySelector('[name=' + name + ']').checked;
@@ -449,7 +447,7 @@ function productEditor(product = {}) {
         };
       });
       const uploaded = [];
-      for (const file of imageFiles) uploaded.push(await upload(file));
+      for (const entry of imageEntries) uploaded.push(entry.file ? await upload(entry.file) : entry.url);
       await save('product', {
         id: product.id,
         editExisting: Boolean(product.id),
@@ -457,7 +455,7 @@ function productEditor(product = {}) {
         description: data.description,
         keywords: data.keywords,
         category: data.category,
-        images: [...images, ...uploaded],
+        images: uploaded,
         enabled: node.elements.available.checked,
         variants: lines,
       });
@@ -476,7 +474,6 @@ function productEditor(product = {}) {
     preview,
     el('div', { class: 'product-image-choices' }, field('Choose image files', files), field('Take photo (camera)', camera)),
     el('p', { class: 'muted' }, 'Up to three images in total.'),
-    pendingPreview,
     el('label', {}, checked('available', !product.deleted && product.enabled !== false), 'Visible to customers'),
     variants,
     button('Add another size', () => addVariant()),
@@ -1109,6 +1106,7 @@ function render() {
   updateCounts();
 }
 function showOwnerOffline() {
+  document.querySelector('.product-image-editor[open]')?.close();
   viewGeneration++;
   unsubscribe?.(); unsubscribe = undefined;
   state = undefined; pages = {}; known.clear(); openedOrder = undefined;

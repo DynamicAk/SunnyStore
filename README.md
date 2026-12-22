@@ -109,7 +109,7 @@ This diagram shows the current simplified UI. Older revision, cancellation-resol
 - Category creation/editing/deletion and default grocery categories; permanent Other category receives products from deleted categories.
 - CSV upload/export, stable product/variant IDs, repeat-safe updates, additional size variants, unchanged rows skipped and invalid rows rejected without applying their changes.
 - Persistent import summary with added, updated, unchanged and rejected row counts, product/variant counts, original row numbers, reasons and downloadable error CSV.
-- Manual image upload/file input, replacement, up to three product images, client-side WebP compression and logo upload. Missing/broken images use placeholders.
+- Manual image upload/file input, replacement, up to three product images, client-side WebP compression and logo upload. Product image editing includes local crop, brightness and plain-background removal with tolerance, preview and cancel; changed images upload only on Save product. Existing remote images require CORS support. Missing/broken images use placeholders.
 - Customer records grouped by normalized name + phone (display grouping, not authentication); search, order summaries and manual contact links.
 - Daily/weekly/monthly analytics: completed order count, value, product popularity and Chart.js chart. Popularity counts order lines, not physical units or grams.
 - Store settings (brand, opening information, contacts, UPI, availability, rounding), order/product exports, manual JSON backup/restore and retained deletion-request processing.
@@ -281,7 +281,7 @@ The first database project should be **reducing transaction scope and dashboard 
 
 ## Repository file reference
 
-All 52 tracked files in the reviewed tree are described below, including hidden configuration, lockfile, test files and binary PWA icons. Generated output (`dist/`), installed dependencies (`node_modules/`), credentials, backup files and Git internals are not source files.
+All 54 tracked files in the reviewed tree are described below, including hidden configuration, lockfile, test files and binary PWA icons. Generated output (`dist/`), installed dependencies (`node_modules/`), credentials, backup files and Git internals are not source files.
 
 ### Root configuration and documentation
 
@@ -316,6 +316,7 @@ All 52 tracked files in the reviewed tree are described below, including hidden 
 | [`public/js/shop.js`](public/js/shop.js) | Main customer application orchestration: catalogue/search, variants, cart, favourites, checkout, profiles, orders, native prompt and responsive navigation. |
 | [`public/js/staff.js`](public/js/staff.js) | Owner application orchestration: login, dashboard/orders, product/category editing, pagination/search, image compression/upload, CSV, analytics, settings and exports. |
 | [`public/js/search.js`](public/js/search.js) | Shared Unicode tokenization, grocery alias dictionary, bounded one-edit fuzzy matching, voice locale and budget-to-weight calculation. No external search service. |
+| [`public/js/image-edit.js`](public/js/image-edit.js) | Local owner product image edit dialog, bounded canvas crop, brightness and edge-connected background removal; no provider requests until the existing save flow. |
 | [`public/js/product-csv.js`](public/js/product-csv.js) | CSV parser, header aliases, row validation metadata and formula-safe CSV/error export; server applies authoritative import rules. |
 | [`public/js/faq.js`](public/js/faq.js) | Static FAQ text about ordering, fulfilment and payment. Small standalone content module; not a separate FAQ service. |
 | [`public/js/preview-demo.js`](public/js/preview-demo.js) | Browser-only synthetic demo data and mock API for guarded development previews; reuses domain logic and persists demo state in session storage. External uploads disabled. |
@@ -352,6 +353,7 @@ All 52 tracked files in the reviewed tree are described below, including hidden 
 | --- | --- |
 | [`scripts/demo.mjs`](scripts/demo.mjs) | Starts local Vite development/preview server with disposable in-memory grocery data and mock routes sharing domain logic. Binds loopback; no production database required. |
 | [`scripts/icons.mjs`](scripts/icons.mjs) | Generates the two PNG application icons with Node.js/zlib. Development utility, not runtime request code. |
+| [`tests/unit/image-edit.test.js`](tests/unit/image-edit.test.js) | Local crop, file validation, brightness and background removal tests using synthetic pixels. |
 | [`tests/unit/store.test.js`](tests/unit/store.test.js) | Verifies business rules, pricing, idempotency, owner/customer authorization, delivery, categories, completion analytics and privacy handling. |
 | [`tests/unit/search.test.js`](tests/unit/search.test.js) | Verifies alias, fuzzy, partial and category matching and voice locale behavior. |
 | [`tests/unit/product-csv.test.js`](tests/unit/product-csv.test.js) | Verifies repeat-safe upserts, stable IDs, variant changes, invalid rows, CSV parsing and protected error exports. |
