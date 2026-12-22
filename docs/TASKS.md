@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-22 | Full repository/README engineering documentation review; application scope unchanged.
+Last reviewed: 2026-12-22 | Product visibility and confirmed permanent deletion.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -133,3 +133,14 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [ ] Establish data retention and backup/restore schema validation, synthetic staging recovery checks, and cost/latency monitoring.
 - [ ] Refine resource-specific change signals and public catalogue caching; modularize large frontend files with regression coverage.
 - [ ] Verify live Chrome install, Netlify deployment, attachment/camera behavior and Cloudinary retirement using approved isolated testing; review obsolete routes only after compatibility review.
+
+
+## Product visibility and permanent deletion — 2026-12-22
+
+- [x] Separate reversible Not Visible to Customer / Make Visible to Customer from confirmed owner-only permanent deletion, including products previously soft-deleted.
+- [x] Preserve hidden products and their metadata during CSV updates; reject purged IDs, allow name-only reimport as a new product.
+- [x] Remove product, sizes, existing favourites and legacy stock entries on confirmed purge; preserve historical orders, revisions and analytics. Reject stale edits from the updated UI. Keep legacy cached delete requests non-destructive.
+- [x] Queue only exact unreferenced managed Cloudinary product images using the existing signed cleanup flow; protect shared images, logo and legacy category images.
+- [x] Add unit and browser regression coverage for visibility, confirmation, access control, stale edits/IDs, orders and image reference safety.
+- Local verification: all 50 unit tests, syntax checks and production build passed. The focused browser regression was added but could not start because the local Chromium executable was missing; pending GitHub CI.
+- [ ] Verify CI, Firebase emulator security checks, production deployment and actual provider cleanup. No live store data or Cloudinary assets were modified by tests.

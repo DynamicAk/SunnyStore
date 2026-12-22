@@ -103,7 +103,7 @@ This diagram shows the current simplified UI. Older revision, cancellation-resol
 - Separate password-authenticated owner portal, verified role access, sign-out and independently installable PWA.
 - Dashboard with pending, accepted and completed counts, recent orders, refresh and optional browser-based new-order sound.
 - Order list/history and customer details, status colours, Accept, Reject and Mark Completed controls, formatted WhatsApp link and synchronized customer status.
-- Product creation/editing, title-case display, descriptions, keyword aliases, packaged/loose variants, prices, offers, minimum weights, enable/disable, soft deletion and recovery.
+- Product creation/editing, title-case display, descriptions, keyword aliases, packaged/loose variants, prices, offers, minimum weights, reversible customer visibility and confirmed permanent deletion.
 - Product and category search, voice search where supported, category filter, sorting, multi-product selection and bulk price updates (up to 100 changes per request).
 - Category creation/editing/deletion and default grocery categories; permanent Other category receives products from deleted categories.
 - CSV upload/export, stable product/variant IDs, repeat-safe updates, additional size variants, unchanged rows skipped and invalid rows rejected without applying their changes.
@@ -126,13 +126,17 @@ Wheat Flour,Flour & Rice,packaged,5 kg,250
 
 Required columns: Product Name, Category, Type, Size, Price. Optional columns: Offer Price, Minimum Weight (g), Description, Image URL, Product ID and Variant ID. The parser supports documented aliases and up to 500 rows; the API also imposes a 100,000-character request-body limit, so large CSVs may need to be split. Prices are in INR, must be greater than zero and have at most two decimal places. Loose items use a 1 kg selling unit and a per-kg price.
 
-Use the **Products** tab's Download CSV for round-trip import: it includes stable IDs. Without IDs, matching uses normalized product name + category and variant type/size. Blank optional fields preserve existing metadata, conflicting duplicates and invalid IDs are rejected, and soft-deleted products require manual recovery. Formula-like CSV cells are escaped on export. The older Owner export is a legacy report, not the canonical round-trip template.
+Use the **Products** tab's Download CSV for round-trip import: it includes stable IDs. Without IDs, matching uses normalized product name + category and variant type/size. Blank optional fields preserve existing metadata, conflicting duplicates and invalid IDs are rejected, and legacy soft-deleted products are treated as hidden and remain hidden on CSV updates. Permanently deleted IDs are rejected; importing by name without IDs can create a new product. Formula-like CSV cells are escaped on export. The older Owner export is a legacy report, not the canonical round-trip template.
+
+### Product visibility and deletion
+
+The owner can choose **Not Visible to Customer** to hide a product without removing its sizes, images or prices, or **Make Visible to Customer** to restore it. **Delete Product** requires an explicit confirmation and permanently removes the product and its variants from the active database. Existing order snapshots, revisions and analytics are preserved. The updated editor rejects stale edits to a deleted product. Existing favourite links and legacy stock entries are removed. The customer catalogue uses its normal refresh/cache behavior, and new checkout attempts require live available products.
 
 ### Image handling
 
 The owner authenticates to obtain signed Cloudinary upload parameters. Images are resized to at most 800 px and encoded as WebP at progressively lower quality, targeting 100 KB (not a guaranteed cap; input limit 15 MB). The API validates returned product URLs against the configured Cloudinary origin/cloud.
 
-The Image Library and new-product automatic matching were retired. Before removing legacy registrations, a migration resolves and preserves images already used by products, including hidden and deleted products. Only known unused app-managed registrations can enter the bounded signed cleanup queue; referenced images, logos and unrelated uploads are protected. This is not a general Cloudinary deletion feature. Actual production migration/deletion and provider backups require separate verification.
+The Image Library and new-product automatic matching were retired. Before removing legacy registrations, a migration resolves and preserves images already used by products, including hidden and deleted products. Only known unused app-managed registrations can enter the bounded signed cleanup queue; referenced images, logos and unrelated uploads are protected. Confirmed permanent product deletion also queues exact app-managed images if no other product, logo or legacy category uses them. Unknown or shared images are kept. Cleanup is bounded and retryable on owner dashboard visits; this is not a general Cloudinary deletion feature. Actual production migration/deletion and provider backups require separate verification.
 
 ## Authentication and authorization
 
@@ -172,7 +176,7 @@ All calls use `/api/<action>`, rewritten by Netlify to `netlify/functions/api.mj
 | GET | `backup` | Owner-only versioned JSON snapshot; excludes legacy activity logs and external rate counters. |
 | POST | `place`, `cancel`, `saveProfile`, `favourite` | Customer order submission/cancellation, profile and favourite changes. |
 | POST | `accept`, `reject`, `status` | Owner decisions exposed in current order UI; status supports completion. |
-| POST | `product`, `productState`, `category`, `bulk`, `importProducts` | Owner catalogue management and bulk/CSV writes. |
+| POST | `product`, `productState`, `category`, `bulk`, `importProducts` | Owner catalogue management and bulk/CSV writes. Product state: hide/show or purge with explicit confirmation; old cached delete/recover requests remain soft. |
 | POST | `upload` | Owner Cloudinary upload signature, not file proxy. |
 | POST | `settings`, `restore`, `processDeletion` | Owner settings/recovery and retained privacy processing. |
 | POST | `revise`, `confirm`, `staffCancel`, `resolveCancellation`, `requestDeletion` | Retained legacy operations; not all are available in current UI. Customer/owner access differs by action. |

@@ -449,6 +449,7 @@ function productEditor(product = {}) {
       for (const file of imageFiles) uploaded.push(await upload(file));
       await save('product', {
         id: product.id,
+        editExisting: Boolean(product.id),
         name: titleCase(data.name),
         description: data.description,
         keywords: data.keywords,
@@ -473,7 +474,7 @@ function productEditor(product = {}) {
     el('div', { class: 'product-image-choices' }, field('Choose image files', files), field('Take photo (camera)', camera)),
     el('p', { class: 'muted' }, 'Up to three images in total.'),
     pendingPreview,
-    el('label', {}, checked('available', product.enabled !== false), 'Product enabled'),
+    el('label', {}, checked('available', !product.deleted && product.enabled !== false), 'Visible to customers'),
     variants,
     button('Add another size', () => addVariant()),
   );
@@ -555,13 +556,13 @@ function productActions() {
 function exportCatalog() {
   download('sunny-products.csv',csv([
     ['Product Name','Category','Type','Size','Price','Offer Price','Minimum Weight','Description','Image URL','Product ID','Variant ID'],
-    ...list(state.products).filter(p=>!p.deleted).flatMap(p=>list(p.variants).map(v=>[p.name,state.categories?.[p.category]?.name,v.type,v.label,v.price/100,v.offer==null?'':v.offer/100,v.min,p.description,p.images?.[0],p.id,v.id]))
+    ...list(state.products).flatMap(p=>list(p.variants).map(v=>[p.name,state.categories?.[p.category]?.name,v.type,v.label,v.price/100,v.offer==null?'':v.offer/100,v.min,p.description,p.images?.[0],p.id,v.id]))
   ]),'text/csv');
 }
 function updateBulkBar() {
   const bar=document.querySelector('#owner-bulk-bar');
   if(!bar)return;
-  const rows=ownerProductRows().filter(p=>!p.deleted);
+  const rows=ownerProductRows();
   const chosen=rows.filter(p=>selectedProducts.has(p.id));
   bar.replaceChildren(el('label',{},el('input',{type:'checkbox',checked:rows.length>0&&chosen.length===rows.length,disabled:!rows.length,onchange:e=>{rows.forEach(p=>e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id));updateOwnerResults();}}),'Select All'),el('span',{},chosen.length+' Selected'),...(chosen.length ? [button('Bulk Prices',()=>openBulkPrices(chosen)),button('Clear',()=>{selectedProducts.clear();updateOwnerResults();})] : []));
 }
@@ -584,22 +585,29 @@ function ownerProductCards() {
   if(!rows.length)return [el('p',{class:'muted'},'No matching products.')];
   return rows.map(p=>{
     const options=list(p.variants).filter(v=>v.enabled!==false),price=ownerProductPrice(p);
-    const label=p.deleted?'Deleted':p.enabled===false?'Hidden':!options.length?'No Active Options':options.length===1?options[0].label:options.length+' Options';
+    const hidden=p.deleted || p.enabled===false;
+    const label=hidden?'Not Visible to Customer':!options.length?'No Active Options':options.length===1?options[0].label:options.length+' Options';
     const editor=el('details',{class:'catalog-editor'},el('summary',{},'Edit Product'));
     editor.addEventListener('toggle',()=>{if(editor.open&&editor.children.length===1)editor.append(productEditor(p));});
     const menu=el('details',{class:'catalog-menu'},el('summary',{'aria-label':'Actions for '+titleCase(p.name)},'⋮'),
       el('div',{class:'catalog-menu-popup'},
         button('Edit Product',()=>{editor.open=true;menu.open=false;}),
-        button(p.deleted?'Recover Product':'Delete Product',run(async()=>{
+        button(hidden?'Make Visible to Customer':'Not Visible to Customer',run(async()=>{
           menu.open=false;
-          if(confirm((p.deleted?'Recover ':'Delete ')+p.name+'?'))await save('productState',{id:p.id,mode:p.deleted?'recover':'delete'});
+          await save('productState',{id:p.id,mode:hidden?'show':'hide'},hidden?'Product visible to customers.':'Product hidden from customers.');
+        })),
+        button('Delete Product',run(async()=>{
+          menu.open=false;
+          if(!confirm('Permanently delete '+p.name+' and all its sizes? This cannot be undone. Existing orders will be preserved.'))return;
+          await save('productState',{id:p.id,mode:'purge',confirmPermanent:true},'Product permanently deleted.');
+          selectedProducts.delete(p.id);
         }))));
     menu.addEventListener('toggle',()=>{
       if(menu.open) document.querySelectorAll('.catalog-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
     });
     menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     return el('article',{class:'catalog-card panel'},el('div',{class:'catalog-row'},
-      el('input',{type:'checkbox','aria-label':'Select '+p.name,disabled:!!p.deleted,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
+      el('input',{type:'checkbox','aria-label':'Select '+p.name,checked:selectedProducts.has(p.id),onchange:e=>{e.target.checked?selectedProducts.add(p.id):selectedProducts.delete(p.id);updateBulkBar();}}),
       p.images?.[0]?el('img',{class:'catalog-thumb',src:p.images[0],alt:'',loading:'lazy',onerror:e=>{const img=e.currentTarget;img.replaceWith(el('span',{class:'catalog-thumb'},ownerIcon('products')));}}):el('span',{class:'catalog-thumb'},ownerIcon('products')),
       el('div',{class:'catalog-info'},el('strong',{},titleCase(p.name)),el('small',{},[label,Number.isFinite(price)?(options.length>1?'From ':'')+money(price):''].filter(Boolean).join(' · '))),
       button('Edit',()=>{editor.open=!editor.open;}),menu),editor);

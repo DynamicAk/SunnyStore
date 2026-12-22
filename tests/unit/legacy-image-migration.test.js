@@ -57,3 +57,18 @@ describe('retire image library',()=>{
     assert.equal(await destroyRetiredAsset(env,id('e'),async()=>({ok:false})),false);
   });
 });
+
+it('queues only unreferenced managed product images on permanent deletion, not on hide',()=>{
+  const db=fixture();migrateLegacyImages(db,cloud);
+  db.products.one.images=[url('a'),url('d'),url('f')];
+  db.products.extra=product('Unknown',['https://res.cloudinary.com/test/image/upload/unknown.webp']);
+  mutate(db,owner,'productState',{id:'one',mode:'hide'},ctx);
+  assert.deepEqual(Object.values(db.imageMigration.pending),[id('e')]);
+  mutate(db,owner,'productState',{id:'one',mode:'purge',confirmPermanent:true},ctx);
+  assert.equal(db.products.one,undefined);
+  assert.deepEqual(new Set(Object.values(db.imageMigration.pending)),new Set([id('e'),id('a')]));
+  assert.throws(()=>mutate(db,owner,'settings',{logo:url('a')},ctx),/Invalid logo/);
+  mutate(db,owner,'productState',{id:'extra',mode:'purge',confirmPermanent:true},ctx);
+  assert.deepEqual(new Set(Object.values(db.imageMigration.pending)),new Set([id('e'),id('a')]));
+  assert.deepEqual(new Set(reserveRetiredAssets(db,'purge-op',200000)),new Set([id('e'),id('a')]));
+});

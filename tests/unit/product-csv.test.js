@@ -78,7 +78,7 @@ describe('Product CSV import', () => {
     assert.equal(result.added,1);
     assert.equal(Object.keys(db.products).length,1);
   });
-  it('rejects stale IDs, wrong variant IDs, deleted records and category moves without IDs', () => {
+  it('rejects stale and wrong IDs or category moves, but updates legacy hidden products', () => {
     const {db,run} = fixture();
     run([row()]);
     const p = Object.values(db.products)[0];
@@ -86,7 +86,13 @@ describe('Product CSV import', () => {
     assert.equal(result.rejected,3);
     assert.equal(Object.keys(db.products).length,1);
     p.deleted = true;
-    assert.match(run([row()]).errors[0].reason,/deleted/);
+    assert.equal(run([row({price:'270'})]).updated,1);
+    assert.equal(db.products[p.id].enabled,false);
+    assert.equal(db.products[p.id].deleted,false);
+    mutate(db,owner,'productState',{id:p.id,mode:'purge',confirmPermanent:true},{id:'remove',now:2,cloud:'demo'});
+    assert.match(run([row({productId:p.id})]).errors[0].reason,/Unknown product ID/);
+    assert.equal(run([row()]).added,1);
+    assert.notEqual(Object.values(db.products)[0].id,p.id);
   });
   it('preserves loose variant identity and minimum weight and clears an offer above the new price', () => {
     const {db,run} = fixture();

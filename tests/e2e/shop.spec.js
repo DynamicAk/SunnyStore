@@ -620,3 +620,42 @@ test('glossy jelly bag reacts up and down at cart subtotal thresholds', async ({
   await minus.click();
   await expect(bag).toHaveAttribute('data-mood','sad');
 });
+
+test('owner can hide, show and explicitly permanently delete a product', async ({context,page})=>{
+  const owner=await signIn(context,true);
+  await owner.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Products',exact:true}).click();
+  owner.once('dialog',dialog=>dialog.accept());
+  await owner.getByLabel('Product CSV file').setInputFiles({
+    name:'visibility.csv',mimeType:'text/csv',buffer:Buffer.from('Product Name,Category,Type,Size,Price\nVisibility Test Product,Dairy,packaged,100g,50')
+  });
+  const summary=owner.getByRole('dialog',{name:'Import Completed'});
+  await expect(summary.locator('[data-result="added"] dd')).toHaveText('1');
+  await summary.getByRole('button',{name:'Close',exact:true}).click();
+  const row=owner.locator('#owner-product-results article').filter({has:owner.getByText('Visibility Test Product',{exact:true})});
+  await expect(row).toBeVisible();
+  await row.locator('.catalog-menu summary').click();
+  await row.getByRole('button',{name:'Not Visible to Customer',exact:true}).click();
+  await expect(row.locator('.catalog-info small')).toContainText('Not Visible to Customer');
+  await page.goto('/');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  await expect(product(page,'Milk')).toBeVisible();
+  await expect(product(page,'Visibility Test Product')).toHaveCount(0);
+  await row.locator('.catalog-menu summary').click();
+  await row.getByRole('button',{name:'Make Visible to Customer',exact:true}).click();
+  await expect(row.locator('.catalog-info small')).not.toContainText('Not Visible to Customer');
+  await page.reload();
+  await expect(product(page,'Visibility Test Product')).toBeVisible();
+  await row.locator('.catalog-menu summary').click();
+  owner.once('dialog',dialog=>dialog.dismiss());
+  await row.getByRole('button',{name:'Delete Product',exact:true}).click();
+  await expect(row).toBeVisible();
+  await row.locator('.catalog-menu summary').click();
+  owner.once('dialog',dialog=>dialog.accept());
+  await row.getByRole('button',{name:'Delete Product',exact:true}).click();
+  await expect(row).toHaveCount(0);
+  await page.reload();
+  await expect(product(page,'Visibility Test Product')).toHaveCount(0);
+  const backup=await context.request.get('/api/backup',{headers:{'x-demo-role':'owner'}});
+  expect(backup.ok()).toBe(true);
+  expect(Object.values((await backup.json()).state.products).some(p=>p.name==='Visibility Test Product')).toBe(false);
+});

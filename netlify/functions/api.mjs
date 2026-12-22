@@ -55,7 +55,7 @@ async function limit(db, subject, action, method) {
   try { overrides = JSON.parse(env.SUNNY_RATE_LIMITS_JSON || '{}') || {}; } catch {}
   await enforceLimit(db.root, {secret, subject, action, method, overrides});
 }
-// One-time cleanup of registered legacy images, not a public deletion API.
+// Bounded cleanup of retired legacy and unreferenced managed product images.
 async function retireImages(db, identity, env) {
   if (!env.CLOUDINARY_CLOUD_NAME) return;
   const snapshot = (await db.child('imageMigration').get()).val();
@@ -73,7 +73,7 @@ async function retireImages(db, identity, env) {
     [id, await destroyRetiredAsset(env, id)])));
   await transactState(db, working => finishRetiredAssets(working, operation, outcomes, Date.now()));
   const deleted = Object.values(outcomes).filter(Boolean).length;
-  console.info('Sunny Store legacy image cleanup', JSON.stringify({deleted, pending:eligible.length-deleted}));
+  console.info('Sunny Store retired image cleanup', JSON.stringify({deleted, pending:eligible.length-deleted}));
 }
 export default async (request, context) => {
   let stage = 'request', operation = 'unknown';

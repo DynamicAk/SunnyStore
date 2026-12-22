@@ -1,5 +1,5 @@
 import { safeImage, imageAvailable } from './product-images.js';
-import { legacyResolver, migrateLegacyImages } from './legacy-image-migration.js';
+import { legacyResolver, migrateLegacyImages, retireProductImages } from './legacy-image-migration.js';
 export class StoreError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -276,7 +276,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     return { id };
   }
   if (action === 'favourite') {
-    requireThat(key(input.id) && db.products[input.id], 'Unknown product');
+    requireThat(key(input.id) && (input.enabled !== true || db.products[input.id]), 'Unknown product');
     const saved = (db.favourites[uid] ??= {});
     if (input.enabled === true) saved[input.id] = input.id;
     else delete saved[input.id];
@@ -349,6 +349,8 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
     }
   } else if (action === 'product') {
     record = input.id || id;
+    if (input.editExisting === true)
+      requireThat(key(input.id) && Object.hasOwn(db.products, input.id), 'Product no longer exists', 404);
     const name = clean(input.name, 100);
     requireThat(
       key(record) && name && key(input.category) && db.categories[input.category],
@@ -405,7 +407,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       keywords: clean(input.keywords, 500),
       images,
       enabled: input.enabled === true,
-      deleted: db.products[record]?.deleted === true,
+      deleted: input.editExisting === true ? false : db.products[record]?.deleted === true,
       variants,
     };
   } else if (action === 'importProducts') {
@@ -453,7 +455,6 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
         previous = matches[0];
         if (!previous && named.length) { reject('Product name exists in a different category; use its exported product ID to move it'); continue; }
       }
-      if (previous?.deleted) { reject('Product is deleted; recover it before importing updates'); continue; }
       const productKey = previous?.id || id + '-p' + index;
       const priorVariants = previous?.variants || {};
       const sizes = items(priorVariants).filter(v => sameSize(v, type, label));
@@ -486,6 +487,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       const nextProduct = {
         ...(previous || { id: productKey, enabled: true, deleted: false, description: '', keywords: '', images: [], variants: {} }),
         name: previous && !productId ? previous.name : name, category: category.id,
+        ...(previous?.deleted ? {enabled: false, deleted: false} : {}),
       };
       const priorMeta = metadata.get(productKey);
       if (priorMeta && (priorMeta.name !== normalize(nextProduct.name) || priorMeta.category !== category.id ||
@@ -507,6 +509,7 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
       const variantChanged = !priorVariant || nextVariant.label !== priorVariant.label || nextVariant.price !== priorVariant.price ||
         (nextVariant.offer ?? null) !== (priorVariant.offer ?? null) || nextVariant.min !== (priorVariant.min ?? 1);
       const productChanged = !previous || nextProduct.name !== previous.name || nextProduct.category !== previous.category ||
+        nextProduct.enabled !== previous.enabled || nextProduct.deleted !== previous.deleted ||
         (nextProduct.description ?? '') !== (previous.description ?? '') ||
         JSON.stringify(nextProduct.images || []) !== JSON.stringify(previous.images || []);
       const rowKey = productKey + '/' + variantKey;
@@ -530,10 +533,26 @@ export function mutate(db, identity, action, input, { id, now, cloud }) {
   } else if (action === 'productState') {
     record = input.id;
     requireThat(
-      key(record) && db.products[record] && ['delete', 'recover'].includes(input.mode),
+      key(record) && Object.hasOwn(db.products, record) && ['hide', 'show', 'purge', 'delete', 'recover'].includes(input.mode),
       'Invalid product operation',
     );
-    db.products[record].deleted = input.mode === 'delete';
+    const product = db.products[record];
+    if (input.mode === 'purge') {
+      requireThat(input.confirmPermanent === true, 'Confirm permanent product deletion');
+      delete db.products[record];
+      // Historical order lines and analytics are snapshots, not catalogue references.
+      for (const stock of Object.keys(db.inventory))
+        if (stock.startsWith(record + ':')) delete db.inventory[stock];
+      for (const favourites of items(db.favourites))
+        if (favourites && typeof favourites === 'object') delete favourites[record];
+      retireProductImages(db, product.images, cloud, now);
+    } else if (input.mode === 'hide' || input.mode === 'show') {
+      product.enabled = input.mode === 'show';
+      product.deleted = false;
+    } else {
+      // Cached owner PWAs may still send the old delete mode. Never purge it.
+      product.deleted = input.mode === 'delete';
+    }
   } else if (action === 'bulk') {
     requireThat(
       Array.isArray(input.changes) && input.changes.length && input.changes.length <= 100,
