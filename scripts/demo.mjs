@@ -1,6 +1,7 @@
 import { createServer, preview } from 'vite';
 import { randomUUID } from 'node:crypto';
 import { catalog, dashboard, mutate, DEFAULTS } from '../server/store.js';
+import { demoOrderHistory } from '../server/order-history.js';
 let state = {
   shopSettings: { ...DEFAULTS },
   userRoles: { owner: 'owner' },
@@ -59,6 +60,10 @@ function addDemoRoutes(server) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks).toString());
+      if(action==='orderHistory'){
+        if(uid!=='owner')return send(403,{error:'Owner access required'});
+        return send(200,await demoOrderHistory(state.orders,body));
+      }
       const working = structuredClone(state);
       const result = mutate(working, identity, action, body, { id: randomUUID(), now: Date.now() });
       state = working;

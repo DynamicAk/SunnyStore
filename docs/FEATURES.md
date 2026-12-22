@@ -34,6 +34,7 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 | Password sign-in and owner-only role checks; no separate admin interface | public/owner/index.html, public/js/staff.js, netlify/functions/api.mjs, server/store.js |
 | Dashboard, order counts, header refresh and optional new-order sound, Customer View quick-action toggle | public/js/staff.js, public/css/store.css, server/store.js |
 | Simplified order controls: Accept, Reject, Mark Completed; synchronized order status | public/js/staff.js, public/js/shop.js, server/store.js |
+| Order history filters: status, IST date range, pickup/delivery, customer name, mobile number | public/js/staff.js, public/css/store.css, server/order-history.js, netlify/functions/api.mjs |
 | Order summaries with customer/order details, status colors and formatted WhatsApp message | public/js/staff.js, public/css/store.css, public/js/core.js |
 | Product creation/editing, images, variants, loose/packaged types, offer prices, reversible customer visibility and confirmed permanent deletion | public/js/staff.js, server/store.js |
 | Product list, category filtering, search, voice input, bulk price editing | public/js/staff.js, public/js/search.js, server/store.js |
@@ -77,6 +78,11 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 - New file/camera selections show a thumbnail and Edit/Remove controls immediately. Stored product images can also be edited when their provider allows browser CORS access; failed loads leave the existing URL unchanged.
 - Crop, brightness and optional background removal are processed locally on a bounded 800px canvas. Background removal is a corner-colour edge-connected flood fill with adjustable colour tolerance, not AI segmentation. Complex or similar-colour backgrounds may require manual adjustment or a different photo. Reset and Cancel are non-destructive.
 - Apply replaces only the selected draft image in its original position. The existing authenticated signed WebP upload runs only on Save product; unchanged images reuse their URLs and image count remains capped at three. Replaced remote assets are not overwritten or automatically deleted. No new paid service, backend API, or database schema.
+
+## Owner order history filters — 2026-12-22
+
+- Compact scrollable dialog beside Order History with Completed/Rejected/Cancelled, Today/Yesterday/Last 7 days/Last 30 days/custom dates (IST), Pickup/Delivery, partial customer name and mobile number. Filters combine; Apply and Reset update history only, preserving active orders and existing order cards.
+- Owner-only authenticated POST orderHistory reads the existing createdAt index newest-first with stable cursor pagination. A request scans at most three bounded batches; sparse results can continue via Search older orders. No new database schema, customer-data cache, URL search parameters or logged search values. Filters clear at sign-out or offline transition.
 
 ## PWA, deployment and testing
 

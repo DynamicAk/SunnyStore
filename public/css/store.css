@@ -1733,3 +1733,23 @@ header .top .pwa-install:hover { background:var(--sunny-active); }
 .image-edit-actions { display:flex; gap:6px; margin-top:10px; }
 .image-edit-actions button { flex:1; min-height:40px; padding:5px; font-size:.84rem; }
 html[data-customer-theme="dark"] .product-image-editor { background:#251b35; }
+
+/* Owner order history filter, separate from active orders. */
+.order-history-heading { margin:6px 0 0; gap:6px; }
+.order-history-heading h2 { margin:0; }
+.order-history-filter-trigger { flex:none; display:grid; place-items:center; width:34px; min-height:34px; padding:5px; color:var(--sunny-ink); }
+.order-history-filter-trigger svg { width:19px; height:19px; }
+.order-history-filter-trigger[data-active="true"] { background:#e8dcff; border-color:#9d75de; }
+.order-history-filter { box-sizing:border-box; width:min(92vw,360px); max-height:85dvh; overflow:auto; margin:auto; padding:12px; color:var(--text); }
+.order-history-filter::backdrop { background:#0008; }
+.order-history-filter h2 { margin:0; }
+.order-history-filter form { gap:8px; margin-top:8px; }
+.order-history-filter .field { gap:3px; }
+.order-history-filter :is(input,select) { min-height:38px; padding:6px 8px; }
+.order-history-dates { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.order-history-dates[hidden] { display:none; }
+.order-history-dates input { min-width:0; }
+.order-history-filter-actions { display:flex; gap:8px; }
+.order-history-filter-actions button { flex:1; min-height:42px; }
+html[data-customer-theme="dark"] .order-history-filter { background:#251b35; }
+html[data-customer-theme="dark"] .order-history-filter-trigger[data-active="true"] { background:#50347b; color:#e4d3ff; }

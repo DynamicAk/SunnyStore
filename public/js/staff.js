@@ -26,18 +26,84 @@ const root = document.querySelector('#app'),
   ownerPage = true;
 let unsubscribe;
 let pages = {}, viewGeneration = 0;
+let orderHistoryFilters={}, historyRequest=0, historyError=false;
 const pagedTab = () => ({ Orders:'orders', Products:'products' })[tab];
 const activeOrder = o => ['pending','revision','accepted','preparing','ready','out_for_delivery'].includes(o.status);
 async function fetchPage(kind, cursor = null, append = false) {
-  const generation = viewGeneration;
-  const result = await api('staffPage?kind=' + kind + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
-  if (generation !== viewGeneration) return;
+  const generation = viewGeneration, request=kind==='orders'?++historyRequest:0;
+  let result;
+  try {
+    result=kind==='orders'
+      ? await api('orderHistory',{...orderHistoryFilters,cursor})
+      : await api('staffPage?kind=' + kind + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+  } catch(error) {
+    if(kind==='orders' && generation===viewGeneration && request===historyRequest){historyError=true;render();}
+    throw error;
+  }
+  if(generation!==viewGeneration || (kind==='orders'&&request!==historyRequest))return;
   const previous = append ? pages[kind]?.rows || [] : [];
   pages[kind] = { rows: [...new Map([...previous, ...result.rows].map(r => [r.id,r])).values()], next: result.next };
+  if(kind==='orders')historyError=false;
 }
 function morePage(kind) {
   const p = pages[kind];
-  return p?.next ? button('Load more', run(async () => { await fetchPage(kind,p.next,true); render(); })) : null;
+  const label=kind==='orders'&&!p?.rows.length?'Search older orders':'Load more';
+  return p?.next ? button(label, run(async () => { await fetchPage(kind,p.next,true); render(); })) : null;
+}
+async function applyHistoryFilters(filters) {
+  orderHistoryFilters=filters; pages.orders=undefined;historyError=false;
+  const generation=++viewGeneration;
+  render();
+  await fetchPage('orders');
+  if(generation===viewGeneration)render();
+}
+function openHistoryFilters() {
+  const dialog=el('dialog',{class:'panel order-history-filter','aria-label':'Order history filters'});
+  const current=orderHistoryFilters;
+  const stateSelect=select('status',[['','All statuses'],['completed','Completed'],['rejected','Rejected'],['cancelled','Cancelled']],current.status||'');
+  const period=select('period',[['','All dates'],['today','Today'],['yesterday','Yesterday'],['last7','Last 7 days'],['last30','Last 30 days'],['custom','Custom dates']],current.period||'');
+  const type=select('type',[['','All types'],['pickup','Pickup'],['delivery','Delivery']],current.type||'');
+  const name=input('name',current.name||'',{type:'search',maxlength:80,placeholder:'Customer name'});
+  const phone=input('phone',current.phone||'',{type:'tel',maxlength:24,placeholder:'Mobile number',inputmode:'tel'});
+  const from=input('from',current.from||'',{type:'date'}),to=input('to',current.to||'',{type:'date'});
+  const custom=el('div',{class:'order-history-dates'},field('From',from),field('To',to));
+  const error=el('p',{role:'alert',class:'muted',hidden:true});
+  const syncDates=()=>{const enabled=period.value==='custom';custom.hidden=!enabled;from.disabled=to.disabled=!enabled;from.required=to.required=enabled;};
+  period.addEventListener('change',syncDates);syncDates();
+  const apply=async data=>{
+    dialog.close();
+    await applyHistoryFilters(data);
+  };
+  const formNode=el('form',{class:'stack',onsubmit:run(async()=>{
+    if(period.value==='custom' && (!from.value||!to.value||from.value>to.value)){error.textContent='Choose a valid date range.';error.hidden=false;return;}
+    if(!/^[0-9+()\s-]*$/.test(phone.value)){error.textContent='Enter a valid mobile number.';error.hidden=false;return;}
+    await apply({status:stateSelect.value,period:period.value,type:type.value,name:name.value.trim(),phone:phone.value.trim(),
+      ...(period.value==='custom'?{from:from.value,to:to.value}:{})});
+  })},
+    field('Order status',stateSelect),field('Date range',period),custom,field('Order type',type),
+    field('Customer name',name),field('Mobile number',phone),error,
+    el('div',{class:'order-history-filter-actions'},button('Reset',run(async()=>apply({}))),formButton('Apply')));
+  dialog.append(el('div',{class:'row between'},el('h2',{},'Order filters'),
+    button('Close',()=>dialog.close())),formNode);
+  dialog.addEventListener('close',()=>{dialog.remove();document.querySelector('.order-history-filter-trigger')?.focus({preventScroll:true});},{once:true});
+  dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});
+  document.body.append(dialog);dialog.showModal();
+}
+function ordersView() {
+  const p=pages.orders;
+  const filtered=Object.values(orderHistoryFilters).some(Boolean);
+  return [
+    ...overview().filter(activeOrder).map(orderView),
+    el('div',{class:'order-history-heading row between'},el('h2',{},'Order history'),
+      el('button',{type:'button',class:'secondary order-history-filter-trigger','aria-label':'Filter order history','aria-haspopup':'dialog',
+        title:'Filter order history','data-active':String(filtered),onclick:openHistoryFilters},ownerIcon('filter'))),
+    ...(p?.rows||[]).map(orderView),
+    historyError ? el('p',{class:'muted',role:'status'},'Could not load order history. Try again.') :
+      !p ? el('p',{class:'muted',role:'status'},'Loading order history…') :
+      !p.rows.length&&!p.next ? el('p',{class:'muted',role:'status'},filtered?'No matching orders.':'No order history yet.') :
+      !p.rows.length&&p.next ? el('p',{class:'muted',role:'status'},'No matches in this batch. Search older orders.') : null,
+    historyError&&!p ? button('Retry history',run(async()=>{await fetchPage('orders');render();})) : morePage('orders')
+  ];
 }
 let addingProduct = false;
 const selectedProducts = new Set();
@@ -974,14 +1040,7 @@ function render() {
   root.dataset.staffView = 'dashboard';
   const tabs = {
     Dashboard: dashboard,
-    Orders: () => [
-      ...overview().filter(activeOrder).map(orderView),
-      el('h2', {}, 'Order history'),
-      ...(pages.orders?.rows || []).filter(o => !activeOrder(o)).map(orderView),
-      !pages.orders ? el('p', { class:'muted' }, 'Loading order history…') : null,
-      morePage('orders'),
-      pages.orders && !overview().length && !pages.orders.rows.length ? el('p', {}, 'No orders yet.') : null,
-    ],
+    Orders: ordersView,
     Products: products,
     Categories: categories,
     Customers: customers,
@@ -997,7 +1056,7 @@ function render() {
     unsubscribe = undefined;
     await session.signOut();
     state = undefined;
-    pages = {}; viewGeneration++;
+    pages = {}; viewGeneration++;orderHistoryFilters={};historyError=false;
     known.clear();
     openedOrder = undefined;
     tab = 'Dashboard';
@@ -1107,6 +1166,8 @@ function render() {
 }
 function showOwnerOffline() {
   document.querySelector('.product-image-editor[open]')?.close();
+  document.querySelector('.order-history-filter[open]')?.close();
+  orderHistoryFilters={};historyError=false;
   viewGeneration++;
   unsubscribe?.(); unsubscribe = undefined;
   state = undefined; pages = {}; known.clear(); openedOrder = undefined;
@@ -1144,7 +1205,7 @@ async function syncStaff() {
   try {
     const editing =
       document.activeElement?.closest('input,textarea,select,button') ||
-      document.querySelector('details[open]');
+      document.querySelector('details[open],.order-history-filter[open]');
     await refresh(['Dashboard', 'Orders'].includes(tab) && !editing);
   } catch (error) {
     notice(error.message,'error');

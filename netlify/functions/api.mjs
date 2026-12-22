@@ -3,6 +3,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { catalog, dashboard, roleFor, requireThat, customerProductView } from '../../server/store.js';
+import { readOrderHistory } from '../../server/order-history.js';
 import { transact, transactState } from '../../server/firebase-store.js';
 import { migrateLegacyImages, reserveRetiredAssets, finishRetiredAssets } from '../../server/legacy-image-migration.js';
 import { destroyRetiredAsset } from '../../server/retired-image-cleanup.js';
@@ -80,7 +81,7 @@ export default async (request, context) => {
   try {
     const url = new URL(request.url);
     const action = url.pathname.split('/').filter(Boolean).at(-1);
-    operation = ['config','catalog','dashboard','staffPage','backup','upload'].includes(action) ? action : 'other';
+    operation = ['config','catalog','dashboard','staffPage','orderHistory','backup','upload'].includes(action) ? action : 'other';
     stage = 'web-config';
     if (request.method === 'GET' && action === 'config')
       return json({ firebase: JSON.parse(env.FIREBASE_WEB_CONFIG) });
@@ -216,6 +217,18 @@ export default async (request, context) => {
     const now = Date.now(),
       id = randomUUID(),
       cloud = env.CLOUDINARY_CLOUD_NAME;
+    if (action === 'orderHistory') {
+      stage='order-history-read';
+      requireThat(await readRole(db,identity)==='owner','Owner access required',403);
+      return json(await readOrderHistory(async (filters,cursor,limit)=>{
+        let query=db.child('orders').orderByChild('createdAt').startAt(filters.from);
+        if(cursor && cursor.time<filters.to)query=query.endBefore(cursor.time,cursor.key);
+        else query=query.endBefore(filters.to);
+        const snap=await query.limitToLast(limit).get(),rows=[];
+        snap.forEach(child=>{rows.push({key:child.key,value:child.val()});});
+        return rows.reverse();
+      },input,now));
+    }
     if (action === 'upload') {
       const role = await readRole(db, identity);
       requireThat(role === 'owner', 'Staff access required', 403);

@@ -176,3 +176,13 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Add unit coverage for cropping, edge-connected background removal, brightness and file validation; add browser tests for local/cancel/apply and replacement upload with mocked provider.
 - Local verification: 55 unit tests and production build passed. Browser tests pending GitHub CI (local Chromium unavailable). No real provider uploads or production data touched.
 - [ ] Verify CI and staging CORS/editing against an actual Cloudinary product image; no live production asset writes without owner approval.
+
+
+- [x] Image editor CI passed: [run 51132104265](https://github.com/DynamicAk/SunnyStore/actions/runs/51132104265), 55 unit tests, 31 browser tests and emulator security checks. Netlify preview succeeded; live image-provider CORS remains unverified.
+
+## Owner order history filters — 2026-12-22
+
+- [x] Add compact filter button and scrollable dialog for status, IST date range, fulfilment, name and mobile number, with combined filters and Reset. Keep active orders unchanged.
+- [x] Implement owner-only POST filtering across indexed historical orders with bounded reads, stable cursors and safe handling of sparse pages; preserve existing records and clear search inputs at sign-out/offline.
+- [x] Add date-boundary, invalid-input, combination and sparse/equal-time pagination unit tests, plus browser coverage of all five filters, reset, active orders and denied customer requests using synthetic data.
+- Local verification: 60 unit tests and production build passed. Browser and Firebase emulator CI pending; local Chromium unavailable. No production records changed.

@@ -877,3 +877,51 @@ test('editing an existing owner image uploads only the replacement on save and p
   expect(signatures).toBe(1);
   expect(uploads).toBe(1);
 });
+
+test('owner history combines five filters without hiding active orders', async ({page,context})=>{
+  const post=async(role,action,data)=>{
+    const response=await page.request.post('/api/'+action,{headers:{'x-demo-role':role},data});
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const placeSynthetic=async(name,phone)=>(await post('customer','place',{
+    requestId:'history-'+name.replaceAll(' ','-'),name,phone,consent:true,fulfilment:'pickup',payment:'cash',
+    lines:[{product:'milk',variant:'standard',quantity:1}]
+  })).id;
+  const completed=await placeSynthetic('History Filter Target','8888881234');
+  await post('owner','accept',{id:completed});
+  await post('owner','status',{id:completed,status:'completed'});
+  const rejected=await placeSynthetic('History Filter Rejected','8888881234');
+  await post('owner','reject',{id:rejected});
+  await placeSynthetic('History Filter Active','8888881234');
+  const forbidden=await page.request.post('/api/orderHistory',{headers:{'x-demo-role':'customer'},data:{}});
+  expect(forbidden.status()).toBe(403);
+  const staff=await signIn(context,true);
+  await staff.getByRole('navigation',{name:'Owner mobile navigation'}).getByRole('button',{name:'Orders',exact:true}).click();
+  const target=staff.locator('article.staff-order').filter({hasText:'History Filter Target'});
+  const rejectedCard=staff.locator('article.staff-order').filter({hasText:'History Filter Rejected'});
+  const active=staff.locator('article.staff-order').filter({hasText:'History Filter Active'});
+  await expect(active).toBeVisible();
+  await expect(target).toBeVisible();
+  await expect(rejectedCard).toBeVisible();
+  await staff.getByRole('button',{name:'Filter order history'}).click();
+  const dialog=staff.getByRole('dialog',{name:'Order history filters'});
+  await dialog.getByLabel('Order status').selectOption('completed');
+  await dialog.getByLabel('Date range').selectOption('today');
+  await dialog.getByLabel('Order type').selectOption('pickup');
+  await dialog.getByLabel('Customer name').fill('history filter');
+  await dialog.getByLabel('Mobile number').fill('1234');
+  await dialog.getByRole('button',{name:'Apply'}).click();
+  await expect(target).toBeVisible();
+  await expect(rejectedCard).toHaveCount(0);
+  await expect(active).toBeVisible();
+  await staff.getByRole('button',{name:'Filter order history'}).click();
+  await dialog.getByLabel('Date range').selectOption('yesterday');
+  await dialog.getByRole('button',{name:'Apply'}).click();
+  await expect(staff.getByText('No matching orders.')).toBeVisible();
+  await expect(active).toBeVisible();
+  await staff.getByRole('button',{name:'Filter order history'}).click();
+  await dialog.getByRole('button',{name:'Reset'}).click();
+  await expect(target).toBeVisible();
+  await expect(rejectedCard).toBeVisible();
+});
