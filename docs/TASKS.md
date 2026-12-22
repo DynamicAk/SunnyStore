@@ -1,6 +1,6 @@
 # Sunny Store — Development tracker
 
-Last reviewed: 2026-12-22 | Product visibility and confirmed permanent deletion.
+Last reviewed: 2026-12-22 | Compact customer size options and category/price filters.
 
 Checked items below mean code exists in the reviewed repository; they do not imply a new test run or live production verification. See [FEATURES.md](FEATURES.md) for implementation paths.
 
@@ -144,3 +144,12 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Add unit and browser regression coverage for visibility, confirmation, access control, stale edits/IDs, orders and image reference safety.
 - Local verification: all 50 unit tests, syntax checks and production build passed. The focused browser regression was added but could not start because the local Chromium executable was missing; pending GitHub CI.
 - [ ] Verify CI, Firebase emulator security checks, production deployment and actual provider cleanup. No live store data or Cloudinary assets were modified by tests.
+
+
+## Compact customer size options and catalogue filters — 2026-12-22
+
+- [x] Keep the closed catalogue variant face, horizontal crossed old/current prices and fixed Add/stepper dimensions. Replace only the opened native catalogue list with a compact, accessible, scrollable dialog showing weight and effective selling price in ascending order; leave the detail selector unchanged.
+- [x] Add a small filter icon beside the product count, with a scrollable category list and optional minimum/maximum current price. Apply or reset using the same category state as existing chips; combine with search, favourite and sort controls without extra API reads. Match any available pack price or loose per-kg rate.
+- [x] Add browser regression coverage for sorting and compact option labels, selection/cart preservation, category and price filters and reset. Revise previous visibility/purge browser test after the earlier CI timed out; verify directly against the synthetic demo catalogue and backup.
+- Local verification: 50 unit tests, syntax checks and production build passed. Browser CI for previous commit 55bd1a7: 26 passed, 1 timed out (new deletion test); Firebase emulator job passed. The revised browser suite is pending CI, as local Chromium is unavailable.
+- [ ] Verify GitHub browser CI and Netlify preview on mobile. No production data or assets touched.

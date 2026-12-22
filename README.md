@@ -86,10 +86,10 @@ This diagram shows the current simplified UI. Older revision, cancellation-resol
 ### Customer application
 
 - Guest-first browsing, anonymous Firebase identity, optional saved contact details and editable customer profile without a customer password or OTP.
-- Mobile-first product catalogue, category chips, product name/keyword/description/category search, alphabetical and price sorting, product detail views and image fallback.
+- Mobile-first product catalogue, category chips and compact category/price-range filters beside the product count, product name/keyword/description/category search, alphabetical and price sorting, product detail views and image fallback. Filters match any available current pack or per-kg price without extra API calls.
 - Shared English, Hindi and Hinglish grocery aliases, partial word matching, one-edit typo tolerance and browser-supported voice search.
 - Packaged products with selectable sizes; loose products with per-kg prices, grams, minimum weights, configurable weight rounding, compact 250 g increments and a weight/budget calculator.
-- Original and offer prices displayed side by side; variant selection beside fixed-footprint Add/quantity controls; cart subtotal and locally persisted cart.
+- Original and offer prices displayed side by side on the unchanged closed catalogue selector; the compact opened size list shows only weight and current selling price in ascending order. Variant selection beside fixed-footprint Add/quantity controls; cart subtotal and locally persisted cart.
 - Favourites with immediate optimistic UI updates and serialized writes when toggled repeatedly.
 - Checkout for shop pickup or delivery; minimum ₹500 product subtotal for delivery, manually verified 10 km radius, future optional preferred date/time in IST, special instructions and required consent.
 - Cash/direct UPI selection and payment-at-fulfilment information; no payment processing or automatic reconciliation.

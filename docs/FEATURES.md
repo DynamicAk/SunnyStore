@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-22 | Product visibility and confirmed permanent deletion.
+Last reviewed: 2026-12-22 | Compact customer size options and category/price filters.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -10,7 +10,7 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | --- | --- |
 | Mobile storefront, guest access and saved customer details; no customer OTP/password | public/index.html, public/js/shop.js, public/js/core.js |
 | Shared English/Hindi/Hinglish alias, partial and typo-tolerant search; voice search where browser supports it | public/js/search.js, public/js/shop.js |
-| Category filters, product sorting, catalogue browsing and product details | public/js/shop.js |
+| Category chips, compact category and price range filter popup beside product count, sorting, catalogue browsing and product details | public/js/shop.js |
 | Packaged and loose products, weight/quantity variants and budget-to-weight calculator | public/js/shop.js, public/js/search.js, server/store.js |
 | Compact product cards: single-variant weight and price or one combined multi-variant price/weight selector (no duplicate price row or Option label), alongside fixed-size Add and quantity controls; crossed-out original price on the left and current offer price on the right in one row, cart and cart persistence | public/js/shop.js, public/css/store.css, server/store.js |
 | Favourites and customer profile editing | public/js/shop.js, server/store.js |
@@ -19,7 +19,7 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | Store contact and manually opened WhatsApp links | public/js/shop.js, public/js/core.js |
 | Compact profile menu, responsive layout, shared purple-gradient primary/cart controls, lavender light and matching dark theme, active-navigation highlight | public/js/shop.js, public/css/store.css |
 
-Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons remain unchanged. Discounted prices are horizontal on both single-variant cards and the closed multi-variant selector; the opened native option list describes the original and new price in text because native option styling is browser-controlled. The lightweight inline SVG jelly-bag companion uses the cart subtotal in paise: zero sad, positive below ₹500 smiling, ₹500 to below ₹1,000 grinning with teeth, ₹1,000 and above golden with sparkling eyes. The face updates as the cart increases or decreases, with a 2-second blink, idle jiggle and add bounce; background/offscreen and reduced-motion behavior is preserved.
+Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons remain unchanged. Discounted prices remain horizontal on single-variant cards and the unchanged closed multi-variant selector. Opening the catalogue selector shows a compact scrollable dialog with only weight and current selling price, lowest to highest (loose prices per kg). The product detail native selector is unchanged. The icon beside the result count opens a compact modal with scrollable category choices, optional INR minimum and maximum, Apply and Reset. Price filters match any available variant selling price (per kg for loose items), combine with search, category chips, sorting and favourites, and use the existing local catalogue without extra API reads. Existing selected variants and cart quantities are retained. The lightweight inline SVG jelly-bag companion uses the cart subtotal in paise: zero sad, positive below ₹500 smiling, ₹500 to below ₹1,000 grinning with teeth, ₹1,000 and above golden with sparkling eyes. The face updates as the cart increases or decreases, with a 2-second blink, idle jiggle and add bounce; background/offscreen and reduced-motion behavior is preserved.
 
 ## Owner application
 
