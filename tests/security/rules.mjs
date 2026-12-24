@@ -37,9 +37,16 @@ for (const token of ['', idToken]) {
       assert.equal((await read(path, token, method)).status, 401, method + ' ' + path);
   }
 }
+for (const token of ['', idToken]) {
+  for (const method of ['GET', 'PUT']) {
+    const response = await fetch(endpoint + '/ownerPushDevices.json?ns=' + namespace +
+      (token ? '&auth=' + encodeURIComponent(token) : ''), {method, ...(method === 'PUT' ? {body:'{}'} : {})});
+    assert.equal(response.status, 401, 'Direct push device access must be denied');
+  }
+}
 assert.equal((await read('signals/customers/' + localId, idToken)).status, 200);
 assert.equal((await read('signals/customers/' + localId, idToken, 'PUT')).status, 401);
-console.log('Database rules denied 29 unauthorized requests and allowed the customer’s own signal read.');
+console.log('Database rules denied unauthorized requests and allowed the customer’s own signal read.');
 
 const options = { projectId, databaseURL: endpoint + '?ns=' + namespace };
 const apps = [initializeApp(options, 'first'), initializeApp(options, 'second')];

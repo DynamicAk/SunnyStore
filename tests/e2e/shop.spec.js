@@ -779,6 +779,33 @@ test('owner switches customer storefront mode without changing the owner catalog
   await expect(second.locator('.catalog-price-pair strong')).toHaveText('₹70');
   await expect(second.locator('.catalog-price-pair del')).toHaveText('₹78');
   await expect(cards.locator('.catalog-cart-stepper')).toHaveCount(1);
+  // Saving any individual size saves the product, not just that size.
+  const saved = page.waitForResponse(response => response.url().endsWith('/api/favourite') && response.request().method()==='POST');
+  await second.getByRole('button',{name:'Save favourite'}).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(cards.getByRole('button',{name:'Remove favourite'})).toHaveCount(2);
+  const customerNav=page.getByRole('navigation',{name:'Mobile customer navigation'});
+  await customerNav.getByRole('button',{name:'Favourites',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Favourites',exact:true})).toBeVisible();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('.catalog-variant-trigger')).toBeVisible();
+  await expect(cards.getByRole('button',{name:'Remove favourite'})).toHaveCount(1);
+  await expect(page.locator('.catalog-count')).toHaveText('1 product');
+  await cards.locator('.catalog-variant-trigger').click();
+  const sizes=page.getByRole('dialog',{name:'Choose size for View Mode Test'});
+  await expect(sizes.getByRole('radio')).toHaveCount(2);
+  await sizes.getByRole('radio',{name:/500g/}).click();
+  await expect(cards.locator('.catalog-price-pair strong')).toHaveText('₹70');
+  // Removing the grouped card unsaves the entire product across all modes.
+  const removed=page.waitForResponse(response=>response.url().endsWith('/api/favourite')&&response.request().method()==='POST');
+  await cards.getByRole('button',{name:'Remove favourite'}).click();
+  expect((await removed).ok()).toBe(true);
+  await expect(cards).toHaveCount(0);
+  await customerNav.getByRole('button',{name:'Home',exact:true}).click();
+  await search.fill('View Mode Test');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.getByRole('button',{name:'Save favourite'})).toHaveCount(2);
+  await expect(cards.locator('.catalog-variant-trigger')).toHaveCount(0);
   await second.locator('.product-image-link').click();
   const large=original.variants.find(v=>v.label==='500g');
   await expect(page.locator('select[name="variant"]')).toHaveValue(large.id);
@@ -937,4 +964,90 @@ test('owner history combines five filters without hiding active orders', async (
   await dialog.getByRole('button',{name:'Reset'}).click();
   await expect(target).toBeVisible();
   await expect(rejectedCard).toBeVisible();
+});
+
+test('owner notification settings are safe in demo and notification links open Orders', async ({ context }) => {
+  const staff = await signIn(context);
+  await staff.getByRole('button', { name:'More', exact:true }).click();
+  await staff.getByRole('dialog', { name:'Owner menu' }).getByRole('button', {name:'Settings',exact:true}).click();
+  await expect(staff.getByRole('heading', {name:'Push notifications'})).toBeVisible();
+  await expect(staff.getByText('Unavailable in this preview or browser')).toBeVisible();
+  await expect(staff.getByRole('button',{name:'Enable notifications'})).toHaveCount(0);
+  await staff.goto('/owner/?orders=1');
+  await staff.getByLabel('Email').fill('owner@example.test');
+  await staff.getByLabel('Password').fill('demo-password');
+  await staff.getByRole('button',{name:'Sign in'}).click();
+  await expect(staff.getByRole('heading',{name:'Order history'})).toBeVisible();
+});
+
+async function seedScrollCatalogue(page) {
+  let requests = 0;
+  await page.route('**/api/catalog', async route => {
+    requests++;
+    const response = await route.fetch(), data = await response.json();
+    const template = data.products.find(p => p.id === 'milk');
+    data.settings.customerProductView = 'catalogue';
+    data.products = Array.from({length:65}, (_, i) => ({
+      ...template, id:'scroll-'+i, name:i===64?'Dragonfruit Special':'Scroll Product '+String(i+1).padStart(2,'0'),
+      category:i<45?'pantry':'dairy', images:[],
+      variants:[{id:'standard',label:'500 ml',type:'packaged',price:1000+i,min:1}],
+    }));
+    await route.fulfill({response,json:data});
+  });
+  await page.route('**/api/dashboard', async route => {
+    const response = await route.fetch(), data = await response.json();
+    data.customerProductView = 'catalogue';
+    await route.fulfill({response,json:data});
+  });
+  return () => requests;
+}
+
+test('customer catalogue automatically appends 20 cards on scroll without duplicate reads or lost cart state', async ({page}) => {
+  const requests = await seedScrollCatalogue(page);
+  await page.goto('/');
+  const account = page.waitForResponse('**/api/dashboard');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  await account;
+  const cards = page.locator('.catalog-card');
+  await expect(page.locator('.catalog-count')).toHaveText('65 products');
+  await expect(cards).toHaveCount(20);
+  await expect(page.getByRole('button',{name:'Load 20 more'})).toBeHidden();
+  await cards.first().getByRole('button',{name:'Add to cart'}).click();
+  await expect(cards.first().getByLabel('Quantity in cart')).toHaveText('1');
+  await cards.first().evaluate(card => { card.dataset.scrollTest = 'preserved'; });
+  const before = requests();
+  for (const expected of [40,60,65]) {
+    await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight));
+    await expect(cards).toHaveCount(expected);
+    await expect(cards.first()).toHaveAttribute('data-scroll-test','preserved');
+  }
+  const ids = await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.productId));
+  expect(new Set(ids).size).toBe(65);
+  expect(requests()).toBe(before);
+  await expect(page.locator('.catalog-load-sentinel')).toBeHidden();
+  await expect(cards.first().getByLabel('Quantity in cart')).toHaveText('1');
+  await page.getByRole('searchbox',{name:'Search groceries'}).fill('Dragonfruit Special');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('Dragonfruit Special');
+  await page.getByRole('searchbox',{name:'Search groceries'}).fill('');
+  await expect(cards).toHaveCount(20);
+  await page.getByRole('combobox',{name:'Sort products'}).selectOption('high');
+  await expect(cards.first()).toContainText('Dragonfruit Special');
+  await expect(cards).toHaveCount(20);
+  await page.getByRole('navigation',{name:'Categories'}).getByRole('button',{name:'Pantry'}).click();
+  await expect(page.locator('.catalog-count')).toHaveText('45 products');
+  await expect(cards).toHaveCount(20);
+  await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight));
+  await expect(cards).toHaveCount(40);
+});
+
+test('customer catalogue retains a manual fallback when IntersectionObserver is unavailable', async ({page}) => {
+  await page.addInitScript(() => { window.IntersectionObserver = undefined; });
+  await seedScrollCatalogue(page);
+  await page.goto('/');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  const cards = page.locator('.catalog-card');
+  await expect(cards).toHaveCount(20);
+  await page.getByRole('button',{name:'Load 20 more'}).click();
+  await expect(cards).toHaveCount(40);
 });

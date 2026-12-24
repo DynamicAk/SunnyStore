@@ -197,3 +197,33 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Change Categories footer icon to a four-square grid while retaining the Products package icon.
 - [x] Adapt browser tests for the new pending-order entry point and add assertions for accepted-only recent orders, both counters and distinct navigation icons.
 - Local verification: 60 unit tests, syntax and production build passed. Browser CI, emulator and deploy preview pending; no production data modified.
+
+
+## Owner-only FCM web push notifications — 2026-12-24
+
+- [x] Reuse the owner PWA service worker and existing Firebase SDKs with the public VAPID key; add Settings enable/disable, permission status, test message and remove-other-devices controls.
+- [x] Add role-verified device registration, safe metadata, expiry and removal outside the store backups/transactions; isolate deploy origins, bound device count and rate-limit test sends. Preserve default-deny database rules.
+- [x] Send data-only FCM messages only after a newly committed order; suppress idempotent duplicates, remove invalid registrations, preserve successful order results on notification failure, and keep lock-screen text free of customer details. Notification taps open owner Orders.
+- [x] Revoke on logout and refresh opted-in registrations without restoring devices explicitly removed by the owner. Correct the guarded mock preview hostname pattern; do not send real pushes from demo previews.
+- [x] Add six unit regression tests, demo browser coverage and emulator direct-access-denial checks.
+- Local verification: all 66 unit tests and production build passed. Playwright's Chromium download was blocked (HTTP 403), so browser tests could not start locally; browser/emulator CI, real FCM, Android lock-screen delivery, device-specific OS settings and deployed server permissions remain separately unverified. No live store records, tokens or notifications modified during local testing.
+- [ ] Confirm deploy preview CI and test FCM on approved real owner device after deployment. No merge until owner approval. Best-effort sending has no durable retries; missed notifications remain visible in Orders.
+
+
+- FCM implementation CI and Netlify preview for 6408894 passed ([run 51606963741](https://github.com/DynamicAk/SunnyStore/actions/runs/51606963741)); live FCM delivery still requires deployment and an approved real-device test.
+
+## Customer catalogue infinite scroll — 2026-12-24
+
+- [x] Replace the customer catalogue's Load 20 more button in supported browsers with automatic 20-card appends when approaching the bottom of the rendered list. Disconnect the observer on view changes; stop at the final matching item. Retain manual fallback for unsupported browsers and retry on rendering failure.
+- [x] Preserve existing card nodes, cart/variant state, native image lazy loading, both customer display modes, and product detail scroll restoration. Reset batches for search/filter/sort/favourites changes. No additional API requests or database reads; owner pagination unchanged.
+- [x] Add browser coverage with 65 synthetic products for automatic batch loading, no duplicates or extra catalogue requests, preserved card/cart state, search/sort/category reset, and unsupported-browser fallback.
+- Local verification: all 66 unit tests, production build and three targeted browser tests passed (two new catalogue tests plus the owner notification-settings regression). Used a temporary Chromium executable without altering project dependencies. No production data or notifications accessed. Full updated CI and deploy preview pending.
+
+
+- Infinite-scroll CI and Netlify preview for 3c4228c passed ([run 51617602977](https://github.com/DynamicAk/SunnyStore/actions/runs/51617602977)).
+
+## Grouped customer favourites — 2026-12-24
+
+- [x] Always display Favourites as one grouped product card with all variants in the existing combined price/weight dropdown, independently of the owner's Home Catalogue/Individual preference. Keep the saved parent product ID, count products once, and preserve cart, search, filters, image, and scroll behavior. Unfavouriting removes the parent from Favourites and clears its hearts in Home. No migrations, API, or owner-side changes.
+- [x] Extend the mobile storefront-mode regression to favourite an individual variant, verify the grouped card and both size options, select the other price/weight option, unfavourite and verify Home remains in Individual mode with both hearts cleared.
+- Local verification: 66 unit tests and production build passed; three targeted browser tests passed (storefront/favourite mode and both infinite-scroll tests). Updated CI and deploy preview pending. No production data changed.

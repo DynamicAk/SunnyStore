@@ -2,6 +2,8 @@ import { randomUUID, createHash } from 'node:crypto';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
+import { getMessaging } from 'firebase-admin/messaging';
+import { pushActions, pushRegistry, managePush, notifyNewOrder, isNewOrder } from '../../server/owner-push.js';
 import { catalog, dashboard, roleFor, requireThat, customerProductView } from '../../server/store.js';
 import { readOrderHistory } from '../../server/order-history.js';
 import { transact, transactState } from '../../server/firebase-store.js';
@@ -42,7 +44,7 @@ function services() {
         privateKey: env.FIREBASE_PRIVATE_KEY?.replaceAll('\\n', '\n'),
       }),
     });
-  return { db: getDatabase(app).ref('store'), auth: getAuth(app) };
+  return { db: getDatabase(app).ref('store'), auth: getAuth(app), messaging: getMessaging(app) };
 }
 async function readRole(db, identity) {
   if (identity.provider !== 'password') return roleFor({}, identity);
@@ -86,7 +88,7 @@ export default async (request, context) => {
     if (request.method === 'GET' && action === 'config')
       return json({ firebase: JSON.parse(env.FIREBASE_WEB_CONFIG) });
     stage = 'firebase-initialization';
-    const { db, auth } = services();
+    const { db, auth, messaging } = services();
     stage = 'database-catalog';
     if (request.method === 'GET' && action === 'catalog') {
       // Netlify supplies the client IP via its trusted function context.
@@ -217,6 +219,10 @@ export default async (request, context) => {
     const now = Date.now(),
       id = randomUUID(),
       cloud = env.CLOUDINARY_CLOUD_NAME;
+    if (pushActions.has(action)) {
+      stage = 'owner-push';
+      return json(await managePush(pushRegistry(db, url.origin), messaging, identity, await readRole(db, identity), action, input, now));
+    }
     if (action === 'orderHistory') {
       stage='order-history-read';
       requireThat(await readRole(db,identity)==='owner','Owner access required',403);
@@ -256,7 +262,21 @@ export default async (request, context) => {
         .digest('hex');
       return json({ cloud, api_key: env.CLOUDINARY_API_KEY, timestamp, asset_folder, public_id, overwrite, signature });
     }
-    return json(await transact(db, identity, action, input, { id, now, cloud }));
+    const result = await transact(db, identity, action, input, { id, now, cloud });
+    // A replay returns the previous ID, not this request's new UUID.
+    if (isNewOrder(action, result, id) && env.VITE_FIREBASE_VAPID_KEY) {
+      try {
+        await notifyNewOrder(pushRegistry(db, url.origin), messaging,
+          async uid => {
+            const user = await auth.getUser(uid).catch(() => null);
+            return user && !user.disabled ? readRole(db, {uid, provider:'password'}) : 'guest';
+          }, id, now);
+      } catch {
+        // Do not fail a committed customer order or log device/customer information.
+        console.warn('Sunny Store new-order push delivery failed');
+      }
+    }
+    return json(result);
   } catch (error) {
     if (error instanceof RateLimitError) return Response.json({error:error.message}, {status:429, headers:{'Cache-Control':'no-store','Retry-After':String(error.retryAfter)}});
     if (!error.status) diagnostic(stage, operation, error);

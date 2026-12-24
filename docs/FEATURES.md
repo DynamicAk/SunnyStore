@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-23 | Compact owner dashboard.
+Last reviewed: 2026-12-24 | Owner web push notifications, auto-loading catalogue and grouped favourites.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -21,10 +21,15 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 
 Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons remain unchanged. Discounted prices remain horizontal on single-variant cards and the unchanged closed multi-variant selector. Opening the catalogue selector shows a compact scrollable dialog with only weight and current selling price, lowest to highest (loose prices per kg). The product detail native selector is unchanged. The icon beside the result count opens a compact modal with scrollable category choices, optional INR minimum and maximum, Apply and Reset. Price filters match any available variant selling price (per kg for loose items), combine with search, category chips, sorting and favourites, and use the existing local catalogue without extra API reads. Existing selected variants and cart quantities are retained. The lightweight inline SVG jelly-bag companion uses the cart subtotal in paise: zero sad, positive below ₹500 smiling, ₹500 to below ₹1,000 grinning with teeth, ₹1,000 and above golden with sparkling eyes. The face updates as the cart increases or decreases, with a 2-second blink, idle jiggle and add bounce; background/offscreen and reduced-motion behavior is preserved.
 
+### Customer catalogue infinite scroll
+
+- The customer catalogue initially renders up to 20 matching product cards. As the shopper approaches the bottom, an IntersectionObserver appends the next 20 cards automatically without replacing the existing cards, shifting scroll position, or requesting more catalogue/database data. Images retain native lazy loading; the existing cached catalogue supplies the batches.
+- Search, category/price filters, sorting, favourites and the home tab reset the displayed batch. Both Catalogue and Individual view modes share the behavior. Cart/variant state and returning from product details are preserved. A manual Load 20 more button is shown only if IntersectionObserver is unavailable; a retry button appears if rendering a batch fails. No owner pagination or API changes.
+
 ### Customer storefront display mode
 
 - The owner-only dashboard Quick Actions toggle saves a global `shopSettings.customerProductView` preference: Catalogue (default) or Individual. Catalogue keeps the existing customer product card and size/price dropdown; Individual renders each enabled variant as a separate card with its own weight, current/old price and fixed Add/quantity controls. Every card reuses its parent product image, category and IDs; no extra product/variant records or images are created.
-- Customer search, category/price filters, sorting and displayed counts operate on the chosen display units; individual price filtering matches each variant's effective price, including loose per-kg rates. Existing cart and product-level favourites keep their IDs. Opening an individual card preselects its variant in the existing detail view.
+- Customer search, category/price filters, sorting and displayed counts operate on the chosen display units; individual price filtering matches each variant's effective price, including loose per-kg rates. Existing cart and product-level favourites keep their IDs. Opening an individual card preselects its variant in the existing detail view. Favourites always use grouped Catalogue mode regardless of the owner’s Home display preference: selecting a heart on any individual size saves the parent product exactly once, with all available sizes in its existing price/weight selector. Favourite counts reflect distinct products, and removing a grouped favourite clears the heart on every corresponding Home card. Search, category/price filters and infinite scrolling use grouped product semantics in Favourites. No settings or database changes.
 - Public catalogue responses include the mode, and existing customer account refreshes read the one small setting so open customer sessions catch up on foreground/periodic sync (normally up to 3 minutes while online). Cached/offline clients retain their last known mode. The demo preview shares only this preference across tabs of the same browser, not real store data. Owner product-management cards, editing and CSV behavior are unchanged.
 
 ## Owner application
@@ -95,6 +100,15 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 - Automated build and checks: .github/workflows/checks.yml, vite.config.js, netlify.toml.
 - Unit, browser and Firebase emulator security tests: tests/.
 - Secrets are configured outside client bundles; see .env.example and README.md. Do not document live credentials or customer data.
+
+### Owner-only web push notifications
+
+- Owner Settings includes optional new-order push alerts, device status, enable/disable, a Firebase test-message action, and removal of other registered devices. Only an authenticated owner can register, list safe device metadata, remove devices or test. Device registrations use the existing owner service worker and public `VITE_FIREBASE_VAPID_KEY`; no additional package, continuously running server or Firebase Cloud Functions deployment.
+- The Netlify order API sends an FCM data-only message after a newly committed order, not for idempotent repeats, rejected requests or order status changes. Device delivery is scoped to the request origin and active owner roles; token records are stored in a separate default-denied RTDB root `ownerPushDevices`, outside store backups and transactions. Device identifiers and timestamps are returned to their owner; tokens are not returned, logged or included in backups.
+- The worker displays fixed generic notification text and opens the authenticated owner Orders page. Existing in-app sound, customer worker and offline behavior are preserved. Device registration refreshes on sign-in/reopening and periodically on foreground; old registrations expire after 90 days, invalid FCM tokens are removed, and explicitly revoked devices require opt-in again. Logout attempts server removal and client unsubscribe; if both fail, users must revoke from another device or block notifications locally.
+- Requires a valid public Web Push certificate and enabled FCM APIs/service-account permissions. Real delivery depends on browser/OS settings, connectivity and Firebase/Netlify availability. Delivery is best-effort after commit (no durable retry worker); rejected FCM requests do not roll back orders. Dev mock previews do not send real notifications. Use a real device on the deployed origin for final verification; preview and production are separate origins.
+
+Implementation: `public/js/owner-push.js`, `public/js/staff.js`, `public/js/core.js`, `public/static/owner/sw.js`, `server/owner-push.js`, `netlify/functions/api.mjs`.
 
 ## Scope and limitations
 

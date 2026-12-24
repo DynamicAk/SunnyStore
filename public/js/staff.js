@@ -22,6 +22,7 @@ import {
 import { createMatcher, voiceSearchLanguage } from './search.js';
 import { parseProductCSV, csv, errorCSV } from './product-csv.js';
 import { openProductImageEditor, validateImage } from './image-edit.js';
+import { ownerPushPanel, refreshOwnerPush, revokeOnLogout } from './owner-push.js';
 const root = document.querySelector('#app'),
   ownerPage = true;
 let unsubscribe;
@@ -143,7 +144,7 @@ function goTab(name, openEditor = false) {
 }
 let state,
   session,
-  tab = 'Dashboard',
+  tab = new URLSearchParams(location.search).get('orders') === '1' ? 'Orders' : 'Dashboard',
   known = new Set(),
   audio,
   ownerSoundEnabled = false,
@@ -289,7 +290,7 @@ function signIn() {
       el('p', { class: 'muted' }, 'Manage your Sunny Store. Authorized owner accounts only.'),
       form('Sign in', async (data) => {
         await session.signIn(data.email, data.password);
-        try { await refresh(); notice(''); }
+        try { await refresh(); notice(''); void refreshOwnerPush(session, redrawPush); }
         catch (error) { await session.signOut(); throw error; }
       },
         field('Email', input('email', '', { type: 'email', autocomplete: 'username', required: true })),
@@ -858,10 +859,12 @@ function analytics() {
   setTimeout(() => void show().catch((e) => notice(e.message,'error')), 0);
   return [panel('Completed order value', field('Period', period), stats, canvas)];
 }
+function redrawPush() { if (state?.role === 'owner' && tab === 'Settings') render(); }
 function settings() {
   const s = state.shopSettings || {},
     logo = input('logo', '', { type: 'file', accept: 'image/*' });
   return [
+    ownerPushPanel(session, redrawPush),
     panel(
       'Shop settings',
       form(
@@ -1050,6 +1053,7 @@ function render() {
   }
   const goOwner = goTab;
   const signOutOwner = run(async () => {
+    await revokeOnLogout(session);
     unsubscribe?.();
     unsubscribe = undefined;
     await session.signOut();
@@ -1186,7 +1190,7 @@ async function start() {
   try {
     session = await authSession();
     if (session.preview) { const banner = el('p', {class:'panel', role:'status'}, 'DEVELOPMENT DEMO — mock data only'); root.before(banner); }
-    if (session.user() && !session.user().isAnonymous) await refresh();
+    if (session.user() && !session.user().isAnonymous) { await refresh(); void refreshOwnerPush(session, redrawPush); }
     else signIn();
   } catch (error) {
     if (!navigator.onLine) { showOwnerOffline(); return; }
@@ -1216,5 +1220,5 @@ setInterval(() => {
   lastStaffPoll = now; void syncStaff();
 }, 60000);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) void syncStaff();
+  if (!document.hidden) { void syncStaff(); if (state?.role === 'owner') void refreshOwnerPush(session, redrawPush); }
 });
