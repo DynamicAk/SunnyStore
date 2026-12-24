@@ -218,3 +218,12 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Preserve existing card nodes, cart/variant state, native image lazy loading, both customer display modes, and product detail scroll restoration. Reset batches for search/filter/sort/favourites changes. No additional API requests or database reads; owner pagination unchanged.
 - [x] Add browser coverage with 65 synthetic products for automatic batch loading, no duplicates or extra catalogue requests, preserved card/cart state, search/sort/category reset, and unsupported-browser fallback.
 - Local verification: all 66 unit tests, production build and three targeted browser tests passed (two new catalogue tests plus the owner notification-settings regression). Used a temporary Chromium executable without altering project dependencies. No production data or notifications accessed. Full updated CI and deploy preview pending.
+
+
+- Infinite-scroll CI and Netlify preview for 3c4228c passed ([run 51617602977](https://github.com/DynamicAk/SunnyStore/actions/runs/51617602977)).
+
+## Grouped customer favourites — 2026-12-24
+
+- [x] Always display Favourites as one grouped product card with all variants in the existing combined price/weight dropdown, independently of the owner's Home Catalogue/Individual preference. Keep the saved parent product ID, count products once, and preserve cart, search, filters, image, and scroll behavior. Unfavouriting removes the parent from Favourites and clears its hearts in Home. No migrations, API, or owner-side changes.
+- [x] Extend the mobile storefront-mode regression to favourite an individual variant, verify the grouped card and both size options, select the other price/weight option, unfavourite and verify Home remains in Individual mode with both hearts cleared.
+- Local verification: 66 unit tests and production build passed; three targeted browser tests passed (storefront/favourite mode and both infinite-scroll tests). Updated CI and deploy preview pending. No production data changed.

@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-24 | Owner web push notifications and auto-loading customer catalogue.
+Last reviewed: 2026-12-24 | Owner web push notifications, auto-loading catalogue and grouped favourites.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -29,7 +29,7 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 ### Customer storefront display mode
 
 - The owner-only dashboard Quick Actions toggle saves a global `shopSettings.customerProductView` preference: Catalogue (default) or Individual. Catalogue keeps the existing customer product card and size/price dropdown; Individual renders each enabled variant as a separate card with its own weight, current/old price and fixed Add/quantity controls. Every card reuses its parent product image, category and IDs; no extra product/variant records or images are created.
-- Customer search, category/price filters, sorting and displayed counts operate on the chosen display units; individual price filtering matches each variant's effective price, including loose per-kg rates. Existing cart and product-level favourites keep their IDs. Opening an individual card preselects its variant in the existing detail view.
+- Customer search, category/price filters, sorting and displayed counts operate on the chosen display units; individual price filtering matches each variant's effective price, including loose per-kg rates. Existing cart and product-level favourites keep their IDs. Opening an individual card preselects its variant in the existing detail view. Favourites always use grouped Catalogue mode regardless of the owner’s Home display preference: selecting a heart on any individual size saves the parent product exactly once, with all available sizes in its existing price/weight selector. Favourite counts reflect distinct products, and removing a grouped favourite clears the heart on every corresponding Home card. Search, category/price filters and infinite scrolling use grouped product semantics in Favourites. No settings or database changes.
 - Public catalogue responses include the mode, and existing customer account refreshes read the one small setting so open customer sessions catch up on foreground/periodic sync (normally up to 3 minutes while online). Cached/offline clients retain their last known mode. The demo preview shares only this preference across tabs of the same browser, not real store data. Owner product-management cards, editing and CSV behavior are unchanged.
 
 ## Owner application

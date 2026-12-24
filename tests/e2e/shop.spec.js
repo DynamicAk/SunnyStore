@@ -779,6 +779,33 @@ test('owner switches customer storefront mode without changing the owner catalog
   await expect(second.locator('.catalog-price-pair strong')).toHaveText('₹70');
   await expect(second.locator('.catalog-price-pair del')).toHaveText('₹78');
   await expect(cards.locator('.catalog-cart-stepper')).toHaveCount(1);
+  // Saving any individual size saves the product, not just that size.
+  const saved = page.waitForResponse(response => response.url().endsWith('/api/favourite') && response.request().method()==='POST');
+  await second.getByRole('button',{name:'Save favourite'}).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(cards.getByRole('button',{name:'Remove favourite'})).toHaveCount(2);
+  const customerNav=page.getByRole('navigation',{name:'Mobile customer navigation'});
+  await customerNav.getByRole('button',{name:'Favourites',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Favourites',exact:true})).toBeVisible();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('.catalog-variant-trigger')).toBeVisible();
+  await expect(cards.getByRole('button',{name:'Remove favourite'})).toHaveCount(1);
+  await expect(page.locator('.catalog-count')).toHaveText('1 product');
+  await cards.locator('.catalog-variant-trigger').click();
+  const sizes=page.getByRole('dialog',{name:'Choose size for View Mode Test'});
+  await expect(sizes.getByRole('radio')).toHaveCount(2);
+  await sizes.getByRole('radio',{name:/500g/}).click();
+  await expect(cards.locator('.catalog-price-pair strong')).toHaveText('₹70');
+  // Removing the grouped card unsaves the entire product across all modes.
+  const removed=page.waitForResponse(response=>response.url().endsWith('/api/favourite')&&response.request().method()==='POST');
+  await cards.getByRole('button',{name:'Remove favourite'}).click();
+  expect((await removed).ok()).toBe(true);
+  await expect(cards).toHaveCount(0);
+  await customerNav.getByRole('button',{name:'Home',exact:true}).click();
+  await search.fill('View Mode Test');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.getByRole('button',{name:'Save favourite'})).toHaveCount(2);
+  await expect(cards.locator('.catalog-variant-trigger')).toHaveCount(0);
   await second.locator('.product-image-link').click();
   const large=original.variants.find(v=>v.label==='500g');
   await expect(page.locator('select[name="variant"]')).toHaveValue(large.id);

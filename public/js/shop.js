@@ -53,6 +53,8 @@ const formButton = (label) => el('button', { class: 'primary', type: 'submit' },
 const textArea = (name, value = '') => el('textarea', { name, maxlength: 500 }, value);
 const settings = () => catalog.settings;
 const customerProductView = () => (account?.customerProductView ?? settings()?.customerProductView) === 'individual' ? 'individual' : 'catalogue';
+// Favourites are stored by product ID, so always present the complete product.
+const displayedProductView = () => onlyFavourites ? 'catalogue' : customerProductView();
 function cacheCatalogue() {
   if (account?.customerProductView) catalog.settings.customerProductView = customerProductView();
   try { localStorage.setItem('sunny.catalog', JSON.stringify(catalog)); } catch {}
@@ -473,7 +475,7 @@ function openProduct(product) {
   selectedProductId = product.id;
   catalogueScroll = window.scrollY;
   detailImageIndex = 0;
-  detailVariantId = customerProductView() === 'individual' && product.variants.length === 1 ? product.variants[0].id : undefined;
+  detailVariantId = displayedProductView() === 'individual' && product.variants.length === 1 ? product.variants[0].id : undefined;
   navigate('product');
 }
 function backToCatalogue() {
@@ -638,7 +640,7 @@ function shop() {
   function show() {
     const matchesQuery = createMatcher(query);
     const categoryNames = new Map(catalog.categories.map(c => [c.id, c.name]));
-    const individual = customerProductView() === 'individual';
+    const individual = displayedProductView() === 'individual';
     const visible = catalog.products.filter(p => (!category || p.category === category) &&
         (!onlyFavourites || isFavourite(p.id)));
     const products = individual
@@ -1266,7 +1268,7 @@ function render() {
   stopCatalogueLoading = () => {};
   document.querySelector('header .header-search')?.remove();
   root.dataset.view = page;
-  root.dataset.productView = customerProductView();
+  root.dataset.productView = displayedProductView();
   const branding = settings();
   document
     .querySelector('.brand')
@@ -1298,11 +1300,11 @@ function refreshViewSafely() {
   render();
 }
 document.addEventListener('focusout', () => {
-  if (page === 'shop' && root.dataset.productView !== customerProductView())
+  if (page === 'shop' && root.dataset.productView !== displayedProductView())
     setTimeout(refreshViewSafely, 0);
 });
 document.addEventListener('close', () => {
-  if (page === 'shop' && root.dataset.productView !== customerProductView())
+  if (page === 'shop' && root.dataset.productView !== displayedProductView())
     setTimeout(refreshViewSafely, 0);
 }, true);
 loading = true;
@@ -1322,7 +1324,7 @@ async function syncOrders() {
     const previous = JSON.stringify([account.orders, account.favourites]);
     await refreshAccount();
     const changed = previous !== JSON.stringify([account.orders, account.favourites]);
-    if (changed || (page === 'shop' && root.dataset.productView !== customerProductView())) refreshViewSafely();
+    if (changed || (page === 'shop' && root.dataset.productView !== displayedProductView())) refreshViewSafely();
   } catch {
     /* The last successfully loaded order history remains visible. */
   }
