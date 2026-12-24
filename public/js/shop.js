@@ -19,6 +19,8 @@ import {
 } from './core.js';
 import { createMatcher, quantityForBudget, voiceSearchLanguage } from './search.js';
 const root = document.querySelector('#app');
+const CATALOGUE_BATCH = 20;
+let stopCatalogueLoading = () => {};
 let catalog = readLocal('sunny.catalog', {
     products: [],
     categories: [],
@@ -34,7 +36,7 @@ let page = readLocal('sunny.onboardedV2', false) ? 'shop' : 'welcome',
   sort = 'default',
   minPrice = null,
   maxPrice = null,
-  limit = 20,
+  limit = CATALOGUE_BATCH,
   onlyFavourites = false,
   account,
   loading = false,
@@ -96,7 +98,7 @@ function openAccountView(view) {
   loadAccountView();
 }
 function openFavourites() {
-  onlyFavourites = true; category = ''; minPrice = maxPrice = null; query = ''; limit = 20;
+  onlyFavourites = true; category = ''; minPrice = maxPrice = null; query = ''; limit = CATALOGUE_BATCH;
   openAccountView('shop');
 }
 function paintFavourite(id) {
@@ -536,8 +538,9 @@ function openFilterPopup(trigger) {
       el('input',{type:'radio',name:'filter-category',value:id,checked:category===id}))));
   const apply=(nextCategory,nextMin,nextMax)=>{
     dialog.close();
-    category=nextCategory;minPrice=nextMin;maxPrice=nextMax;limit=20;
+    category=nextCategory;minPrice=nextMin;maxPrice=nextMax;limit=CATALOGUE_BATCH;
     render();
+    window.scrollTo(0, 0);
     document.querySelector('.catalog-filter-trigger')?.focus({preventScroll:true});
   };
   const error=el('p',{class:'filter-validation','role':'alert',hidden:true});
@@ -571,10 +574,53 @@ function shop() {
   });
   const results = el('div', { class: 'grid' });
   const resultCount = el('p', { class: 'catalog-count', 'aria-live': 'polite' });
-  const more = button('Load 20 more', () => {
-    limit += 20;
-    show();
-  });
+  // The full catalogue is already cached locally; reveal only the next batch
+  // of cards as the customer approaches the end of the rendered list.
+  let matchingProducts = [], observer, appending = false;
+  const sentinel = el('div', { class: 'catalog-load-sentinel', 'aria-hidden': 'true', hidden: true });
+  const more = button('Load 20 more', loadMore);
+  more.hidden = true;
+  stopCatalogueLoading = () => { observer?.disconnect(); observer = undefined; };
+
+  function watchMore() {
+    stopCatalogueLoading();
+    const remaining = matchingProducts.length > limit;
+    sentinel.hidden = !remaining;
+    more.hidden = true;
+    if (!remaining) return;
+    if (typeof IntersectionObserver !== 'function') {
+      sentinel.hidden = true;
+      more.textContent = 'Load 20 more';
+      more.hidden = false;
+      return;
+    }
+    const current = new IntersectionObserver(entries => {
+      if (observer !== current || !sentinel.isConnected || page !== 'shop') return;
+      if (entries.some(entry => entry.isIntersecting)) loadMore();
+    }, { rootMargin: '0px 0px 240px 0px' });
+    observer = current;
+    current.observe(sentinel);
+  }
+
+  function loadMore() {
+    if (appending || !results.isConnected || page !== 'shop' || limit >= matchingProducts.length) return;
+    appending = true;
+    stopCatalogueLoading();
+    try {
+      const nextLimit = Math.min(limit + CATALOGUE_BATCH, matchingProducts.length);
+      // Do not replace earlier cards: preserve their state, focus and scroll.
+      results.append(...matchingProducts.slice(limit, nextLimit).map(productCard));
+      limit = nextLimit;
+      // Re-observe the moved sentinel, even when a tall viewport still reaches it.
+      watchMore();
+    } catch {
+      sentinel.hidden = true;
+      more.textContent = 'Retry loading products';
+      more.hidden = false;
+    } finally {
+      appending = false;
+    }
+  }
   const filterTrigger=el('button',{type:'button',class:'secondary catalog-filter-trigger','aria-label':'Filter products',
     'aria-haspopup':'dialog','aria-expanded':'false','data-active':String(Boolean(category)||hasPriceFilter()),title:'Filter products',
     onclick:()=>openFilterPopup(filterTrigger)},roundedIcon('M4 6h16M7 12h10M10 18h4'));
@@ -605,18 +651,20 @@ function shop() {
     if (sort === 'name') products.sort((a, b) => a.name.localeCompare(b.name));
     if (sort === 'low' || sort === 'high')
       products.sort((a, b) => (from(a) - from(b)) * (sort === 'low' ? 1 : -1));
+    matchingProducts = products;
     resultCount.textContent = products.length + (products.length === 1 ? ' product' : ' products');
     results.replaceChildren(...products.slice(0, limit).map(productCard));
     if (!products.length)
       results.append(
         el('p', { class: 'muted' }, onlyFavourites && !account ? 'Loading favourites…' : loading && !loaded ? 'Loading groceries…' : onlyFavourites && !query && !category && !hasPriceFilter() ? 'Tap the heart on a product to save it here.' : 'No matching groceries. Try another search or filter.'),
       );
-    more.hidden = products.length <= limit;
+    watchMore();
   }
   function updateSearch() {
     query = search.value;
-    limit = 20;
+    limit = CATALOGUE_BATCH;
     show();
+    window.scrollTo(0, 0);
   }
   search.addEventListener('input', (event) => {
     if (!event.isComposing) updateSearch();
@@ -624,7 +672,9 @@ function shop() {
   search.addEventListener('compositionend', updateSearch);
   sorter.addEventListener('change', () => {
     sort = sorter.value;
+    limit = CATALOGUE_BATCH;
     show();
+    window.scrollTo(0, 0);
   });
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   show();
@@ -670,7 +720,7 @@ function shop() {
     { class: 'catalog-filters' },
     button(
       onlyFavourites ? 'Show all products' : 'Favourites',
-      () => { onlyFavourites = !onlyFavourites; render(); if (onlyFavourites) loadAccountView(); },
+      () => { onlyFavourites = !onlyFavourites; limit = CATALOGUE_BATCH; render(); window.scrollTo(0,0); if (onlyFavourites) loadAccountView(); },
     ),
   );
   const categories = el(
@@ -681,8 +731,9 @@ function shop() {
         label,
         () => {
           category = id;
-          limit = 20;
+          limit = CATALOGUE_BATCH;
           render();
+          window.scrollTo(0, 0);
         },
         category === id ? 'primary' : 'secondary',
       ),
@@ -729,6 +780,7 @@ function shop() {
           el('div',{class:'catalog-heading-actions'},resultCount,filterTrigger),
         ),
         results,
+        sentinel,
         more,
       ),
     ),
@@ -1012,7 +1064,7 @@ function orders() {
       el('div', { class: 'orders-empty-symbol', 'aria-hidden': 'true' }, '▤'),
       el('h2', {}, 'No orders yet'),
       el('p', { class: 'muted' }, 'Your grocery orders will appear here after checkout.'),
-      button('Start shopping', () => { onlyFavourites = false; category = ''; minPrice = maxPrice = null; query = ''; navigate('shop'); }, 'primary')) : null,
+      button('Start shopping', () => { onlyFavourites = false; category = ''; minPrice = maxPrice = null; query = ''; limit = CATALOGUE_BATCH; navigate('shop'); }, 'primary')) : null,
   ];
 }
 function finishWelcome() {
@@ -1203,13 +1255,15 @@ function customerNav() {
     'aria-current': selected ? 'page' : null, 'aria-haspopup': label === 'Profile' ? 'dialog' : null, 'aria-expanded': label === 'Profile' ? String(profileDrawer.open) : null, onclick: callback
   }, el('span', { class: 'nav-symbol', 'aria-hidden': 'true' }, roundedIcon(symbol)), label);
   return el('nav', { class: 'customer-mobile-nav', 'aria-label': 'Mobile customer navigation' },
-    item('Home', 'M3 10.5 10.5 4a2.3 2.3 0 0 1 3 0l7.5 6.5V19a2 2 0 0 1-2 2h-4v-6a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v6H5a2 2 0 0 1-2-2Z', page === 'shop' && !onlyFavourites, () => { onlyFavourites = false; category = ''; minPrice = maxPrice = null; query = ''; navigate('shop'); }),
+    item('Home', 'M3 10.5 10.5 4a2.3 2.3 0 0 1 3 0l7.5 6.5V19a2 2 0 0 1-2 2h-4v-6a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v6H5a2 2 0 0 1-2-2Z', page === 'shop' && !onlyFavourites, () => { onlyFavourites = false; category = ''; minPrice = maxPrice = null; query = ''; limit = CATALOGUE_BATCH; navigate('shop'); }),
     item('Favourites', 'M20.8 5.8a5.5 5.5 0 0 0-7.8 0L12 6.9l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 22l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z', page === 'shop' && onlyFavourites, openFavourites),
     item('Orders', 'M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1ZM8 11h8m-8 5h8', page === 'orders', () => openAccountView('orders')),
     item('Profile', 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-2a8 8 0 0 1 16 0v2', page === 'profile', openProfileMenu)
   );
 }
 function render() {
+  stopCatalogueLoading();
+  stopCatalogueLoading = () => {};
   document.querySelector('header .header-search')?.remove();
   root.dataset.view = page;
   root.dataset.productView = customerProductView();

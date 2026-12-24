@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-24 | Owner web push notifications.
+Last reviewed: 2026-12-24 | Owner web push notifications and auto-loading customer catalogue.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -20,6 +20,11 @@ This is the living feature inventory. "Implemented" means present in the reviewe
 | Compact profile menu, responsive layout, shared purple-gradient primary/cart controls, lavender light and matching dark theme, active-navigation highlight | public/js/shop.js, public/css/store.css |
 
 Catalogue variant choices are retained in memory across cart and catalogue re-renders. Single-variant cards keep one price and weight without a selector; loose catalogue items retain existing 250g-based increments and per-kg pricing. The product-detail variant picker and weight/budget calculator are retained. Customer and owner HTML/manifest theme colors match the shared theme; existing app icons remain unchanged. Discounted prices remain horizontal on single-variant cards and the unchanged closed multi-variant selector. Opening the catalogue selector shows a compact scrollable dialog with only weight and current selling price, lowest to highest (loose prices per kg). The product detail native selector is unchanged. The icon beside the result count opens a compact modal with scrollable category choices, optional INR minimum and maximum, Apply and Reset. Price filters match any available variant selling price (per kg for loose items), combine with search, category chips, sorting and favourites, and use the existing local catalogue without extra API reads. Existing selected variants and cart quantities are retained. The lightweight inline SVG jelly-bag companion uses the cart subtotal in paise: zero sad, positive below ₹500 smiling, ₹500 to below ₹1,000 grinning with teeth, ₹1,000 and above golden with sparkling eyes. The face updates as the cart increases or decreases, with a 2-second blink, idle jiggle and add bounce; background/offscreen and reduced-motion behavior is preserved.
+
+### Customer catalogue infinite scroll
+
+- The customer catalogue initially renders up to 20 matching product cards. As the shopper approaches the bottom, an IntersectionObserver appends the next 20 cards automatically without replacing the existing cards, shifting scroll position, or requesting more catalogue/database data. Images retain native lazy loading; the existing cached catalogue supplies the batches.
+- Search, category/price filters, sorting, favourites and the home tab reset the displayed batch. Both Catalogue and Individual view modes share the behavior. Cart/variant state and returning from product details are preserved. A manual Load 20 more button is shown only if IntersectionObserver is unavailable; a retry button appears if rendering a batch fails. No owner pagination or API changes.
 
 ### Customer storefront display mode
 

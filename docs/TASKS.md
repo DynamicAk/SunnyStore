@@ -208,3 +208,13 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Add six unit regression tests, demo browser coverage and emulator direct-access-denial checks.
 - Local verification: all 66 unit tests and production build passed. Playwright's Chromium download was blocked (HTTP 403), so browser tests could not start locally; browser/emulator CI, real FCM, Android lock-screen delivery, device-specific OS settings and deployed server permissions remain separately unverified. No live store records, tokens or notifications modified during local testing.
 - [ ] Confirm deploy preview CI and test FCM on approved real owner device after deployment. No merge until owner approval. Best-effort sending has no durable retries; missed notifications remain visible in Orders.
+
+
+- FCM implementation CI and Netlify preview for 6408894 passed ([run 51606963741](https://github.com/DynamicAk/SunnyStore/actions/runs/51606963741)); live FCM delivery still requires deployment and an approved real-device test.
+
+## Customer catalogue infinite scroll — 2026-12-24
+
+- [x] Replace the customer catalogue's Load 20 more button in supported browsers with automatic 20-card appends when approaching the bottom of the rendered list. Disconnect the observer on view changes; stop at the final matching item. Retain manual fallback for unsupported browsers and retry on rendering failure.
+- [x] Preserve existing card nodes, cart/variant state, native image lazy loading, both customer display modes, and product detail scroll restoration. Reset batches for search/filter/sort/favourites changes. No additional API requests or database reads; owner pagination unchanged.
+- [x] Add browser coverage with 65 synthetic products for automatic batch loading, no duplicates or extra catalogue requests, preserved card/cart state, search/sort/category reset, and unsupported-browser fallback.
+- Local verification: all 66 unit tests, production build and three targeted browser tests passed (two new catalogue tests plus the owner notification-settings regression). Used a temporary Chromium executable without altering project dependencies. No production data or notifications accessed. Full updated CI and deploy preview pending.

@@ -1753,3 +1753,7 @@ html[data-customer-theme="dark"] .order-history-filter-trigger[data-active="true
 
 html[data-customer-theme="dark"] .owner-interface .staff-metric[data-status="accepted"] { border-top-color:#aa83e9; }
 html[data-customer-theme="dark"] .owner-interface .staff-metric[data-status="completed"] { border-top-color:#22845e; }
+
+/* A non-interactive marker for automatic customer catalogue pagination. */
+.catalog-load-sentinel { height:1px; pointer-events:none; }
+.catalog-load-sentinel[hidden] { display:none; }

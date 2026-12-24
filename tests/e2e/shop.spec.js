@@ -952,3 +952,75 @@ test('owner notification settings are safe in demo and notification links open O
   await staff.getByRole('button',{name:'Sign in'}).click();
   await expect(staff.getByRole('heading',{name:'Order history'})).toBeVisible();
 });
+
+async function seedScrollCatalogue(page) {
+  let requests = 0;
+  await page.route('**/api/catalog', async route => {
+    requests++;
+    const response = await route.fetch(), data = await response.json();
+    const template = data.products.find(p => p.id === 'milk');
+    data.settings.customerProductView = 'catalogue';
+    data.products = Array.from({length:65}, (_, i) => ({
+      ...template, id:'scroll-'+i, name:i===64?'Dragonfruit Special':'Scroll Product '+String(i+1).padStart(2,'0'),
+      category:i<45?'pantry':'dairy', images:[],
+      variants:[{id:'standard',label:'500 ml',type:'packaged',price:1000+i,min:1}],
+    }));
+    await route.fulfill({response,json:data});
+  });
+  await page.route('**/api/dashboard', async route => {
+    const response = await route.fetch(), data = await response.json();
+    data.customerProductView = 'catalogue';
+    await route.fulfill({response,json:data});
+  });
+  return () => requests;
+}
+
+test('customer catalogue automatically appends 20 cards on scroll without duplicate reads or lost cart state', async ({page}) => {
+  const requests = await seedScrollCatalogue(page);
+  await page.goto('/');
+  const account = page.waitForResponse('**/api/dashboard');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  await account;
+  const cards = page.locator('.catalog-card');
+  await expect(page.locator('.catalog-count')).toHaveText('65 products');
+  await expect(cards).toHaveCount(20);
+  await expect(page.getByRole('button',{name:'Load 20 more'})).toBeHidden();
+  await cards.first().getByRole('button',{name:'Add to cart'}).click();
+  await expect(cards.first().getByLabel('Quantity in cart')).toHaveText('1');
+  await cards.first().evaluate(card => { card.dataset.scrollTest = 'preserved'; });
+  const before = requests();
+  for (const expected of [40,60,65]) {
+    await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight));
+    await expect(cards).toHaveCount(expected);
+    await expect(cards.first()).toHaveAttribute('data-scroll-test','preserved');
+  }
+  const ids = await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.productId));
+  expect(new Set(ids).size).toBe(65);
+  expect(requests()).toBe(before);
+  await expect(page.locator('.catalog-load-sentinel')).toBeHidden();
+  await expect(cards.first().getByLabel('Quantity in cart')).toHaveText('1');
+  await page.getByRole('searchbox',{name:'Search groceries'}).fill('Dragonfruit Special');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('Dragonfruit Special');
+  await page.getByRole('searchbox',{name:'Search groceries'}).fill('');
+  await expect(cards).toHaveCount(20);
+  await page.getByRole('combobox',{name:'Sort products'}).selectOption('high');
+  await expect(cards.first()).toContainText('Dragonfruit Special');
+  await expect(cards).toHaveCount(20);
+  await page.getByRole('navigation',{name:'Categories'}).getByRole('button',{name:'Pantry'}).click();
+  await expect(page.locator('.catalog-count')).toHaveText('45 products');
+  await expect(cards).toHaveCount(20);
+  await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight));
+  await expect(cards).toHaveCount(40);
+});
+
+test('customer catalogue retains a manual fallback when IntersectionObserver is unavailable', async ({page}) => {
+  await page.addInitScript(() => { window.IntersectionObserver = undefined; });
+  await seedScrollCatalogue(page);
+  await page.goto('/');
+  await page.getByRole('button',{name:'Continue as guest'}).click();
+  const cards = page.locator('.catalog-card');
+  await expect(cards).toHaveCount(20);
+  await page.getByRole('button',{name:'Load 20 more'}).click();
+  await expect(cards).toHaveCount(40);
+});
