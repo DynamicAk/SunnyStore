@@ -108,7 +108,7 @@ export function linkWhatsApp(number, text, options = {}) {
       )
     : null;
 }
-const previewDemo = import.meta.env.VITE_SUNNY_DEMO === 'true' && /^(develop|deploy-preview-\\d+)--storesunny\\.netlify\\.app$/.test(location.hostname);
+const previewDemo = import.meta.env.VITE_SUNNY_DEMO === 'true' && /^(develop|deploy-preview-\d+)--storesunny\.netlify\.app$/.test(location.hostname);
 let session;
 export async function authSession() {
   return (session ??= createSession().catch(error => { session = undefined; throw error; }));
@@ -143,6 +143,7 @@ async function createSession() {
   const auth = authSdk.getAuth(app);
   await auth.authStateReady();
   return {
+    app,
     user: () => auth.currentUser,
     customer: async () => {
       if (!auth.currentUser?.isAnonymous) await authSdk.signInAnonymously(auth);

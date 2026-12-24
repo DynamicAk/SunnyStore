@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-23 | Compact owner dashboard.
+Last reviewed: 2026-12-24 | Owner web push notifications.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -95,6 +95,15 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 - Automated build and checks: .github/workflows/checks.yml, vite.config.js, netlify.toml.
 - Unit, browser and Firebase emulator security tests: tests/.
 - Secrets are configured outside client bundles; see .env.example and README.md. Do not document live credentials or customer data.
+
+### Owner-only web push notifications
+
+- Owner Settings includes optional new-order push alerts, device status, enable/disable, a Firebase test-message action, and removal of other registered devices. Only an authenticated owner can register, list safe device metadata, remove devices or test. Device registrations use the existing owner service worker and public `VITE_FIREBASE_VAPID_KEY`; no additional package, continuously running server or Firebase Cloud Functions deployment.
+- The Netlify order API sends an FCM data-only message after a newly committed order, not for idempotent repeats, rejected requests or order status changes. Device delivery is scoped to the request origin and active owner roles; token records are stored in a separate default-denied RTDB root `ownerPushDevices`, outside store backups and transactions. Device identifiers and timestamps are returned to their owner; tokens are not returned, logged or included in backups.
+- The worker displays fixed generic notification text and opens the authenticated owner Orders page. Existing in-app sound, customer worker and offline behavior are preserved. Device registration refreshes on sign-in/reopening and periodically on foreground; old registrations expire after 90 days, invalid FCM tokens are removed, and explicitly revoked devices require opt-in again. Logout attempts server removal and client unsubscribe; if both fail, users must revoke from another device or block notifications locally.
+- Requires a valid public Web Push certificate and enabled FCM APIs/service-account permissions. Real delivery depends on browser/OS settings, connectivity and Firebase/Netlify availability. Delivery is best-effort after commit (no durable retry worker); rejected FCM requests do not roll back orders. Dev mock previews do not send real notifications. Use a real device on the deployed origin for final verification; preview and production are separate origins.
+
+Implementation: `public/js/owner-push.js`, `public/js/staff.js`, `public/js/core.js`, `public/static/owner/sw.js`, `server/owner-push.js`, `netlify/functions/api.mjs`.
 
 ## Scope and limitations
 

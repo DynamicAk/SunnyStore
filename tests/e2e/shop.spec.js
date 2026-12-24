@@ -938,3 +938,17 @@ test('owner history combines five filters without hiding active orders', async (
   await expect(target).toBeVisible();
   await expect(rejectedCard).toBeVisible();
 });
+
+test('owner notification settings are safe in demo and notification links open Orders', async ({ context }) => {
+  const staff = await signIn(context);
+  await staff.getByRole('button', { name:'More', exact:true }).click();
+  await staff.getByRole('dialog', { name:'Owner menu' }).getByRole('button', {name:'Settings',exact:true}).click();
+  await expect(staff.getByRole('heading', {name:'Push notifications'})).toBeVisible();
+  await expect(staff.getByText('Unavailable in this preview or browser')).toBeVisible();
+  await expect(staff.getByRole('button',{name:'Enable notifications'})).toHaveCount(0);
+  await staff.goto('/owner/?orders=1');
+  await staff.getByLabel('Email').fill('owner@example.test');
+  await staff.getByLabel('Password').fill('demo-password');
+  await staff.getByRole('button',{name:'Sign in'}).click();
+  await expect(staff.getByRole('heading',{name:'Order history'})).toBeVisible();
+});

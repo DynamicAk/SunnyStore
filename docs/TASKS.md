@@ -197,3 +197,14 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Change Categories footer icon to a four-square grid while retaining the Products package icon.
 - [x] Adapt browser tests for the new pending-order entry point and add assertions for accepted-only recent orders, both counters and distinct navigation icons.
 - Local verification: 60 unit tests, syntax and production build passed. Browser CI, emulator and deploy preview pending; no production data modified.
+
+
+## Owner-only FCM web push notifications — 2026-12-24
+
+- [x] Reuse the owner PWA service worker and existing Firebase SDKs with the public VAPID key; add Settings enable/disable, permission status, test message and remove-other-devices controls.
+- [x] Add role-verified device registration, safe metadata, expiry and removal outside the store backups/transactions; isolate deploy origins, bound device count and rate-limit test sends. Preserve default-deny database rules.
+- [x] Send data-only FCM messages only after a newly committed order; suppress idempotent duplicates, remove invalid registrations, preserve successful order results on notification failure, and keep lock-screen text free of customer details. Notification taps open owner Orders.
+- [x] Revoke on logout and refresh opted-in registrations without restoring devices explicitly removed by the owner. Correct the guarded mock preview hostname pattern; do not send real pushes from demo previews.
+- [x] Add six unit regression tests, demo browser coverage and emulator direct-access-denial checks.
+- Local verification: all 66 unit tests and production build passed. Playwright's Chromium download was blocked (HTTP 403), so browser tests could not start locally; browser/emulator CI, real FCM, Android lock-screen delivery, device-specific OS settings and deployed server permissions remain separately unverified. No live store records, tokens or notifications modified during local testing.
+- [ ] Confirm deploy preview CI and test FCM on approved real owner device after deployment. No merge until owner approval. Best-effort sending has no durable retries; missed notifications remain visible in Orders.
