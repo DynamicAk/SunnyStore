@@ -1,6 +1,6 @@
 # Sunny Store — Current features
 
-Last reviewed: 2026-12-24 | Owner web push notifications, auto-loading catalogue and grouped favourites.
+Last reviewed: 2026-12-25 | Owner push notification architecture documented.
 
 This is the living feature inventory. "Implemented" means present in the reviewed repository, not independently verified on a live production deployment. See [TASKS.md](TASKS.md) for pending work. [Frozen requirements](frozen-requirements.md) and older pilot/handover instructions are historical where they disagree with current code or approved scope.
 
@@ -102,6 +102,8 @@ Catalogue variant choices are retained in memory across cart and catalogue re-re
 - Secrets are configured outside client bundles; see .env.example and README.md. Do not document live credentials or customer data.
 
 ### Owner-only web push notifications
+
+- See the [README owner web push notification flow](../README.md#owner-web-push-notification-flow) for the registration and order-delivery diagrams, component responsibilities, setup and delivery limitations.
 
 - Owner Settings includes optional new-order push alerts, device status, enable/disable, a Firebase test-message action, and removal of other registered devices. Only an authenticated owner can register, list safe device metadata, remove devices or test. Device registrations use the existing owner service worker and public `VITE_FIREBASE_VAPID_KEY`; no additional package, continuously running server or Firebase Cloud Functions deployment.
 - The Netlify order API sends an FCM data-only message after a newly committed order, not for idempotent repeats, rejected requests or order status changes. Device delivery is scoped to the request origin and active owner roles; token records are stored in a separate default-denied RTDB root `ownerPushDevices`, outside store backups and transactions. Device identifiers and timestamps are returned to their owner; tokens are not returned, logged or included in backups.
