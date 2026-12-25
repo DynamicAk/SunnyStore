@@ -227,3 +227,8 @@ Modules added: server/image-manager.js, public/js/images.js, tests/unit/image-ma
 - [x] Always display Favourites as one grouped product card with all variants in the existing combined price/weight dropdown, independently of the owner's Home Catalogue/Individual preference. Keep the saved parent product ID, count products once, and preserve cart, search, filters, image, and scroll behavior. Unfavouriting removes the parent from Favourites and clears its hearts in Home. No migrations, API, or owner-side changes.
 - [x] Extend the mobile storefront-mode regression to favourite an individual variant, verify the grouped card and both size options, select the other price/weight option, unfavourite and verify Home remains in Individual mode with both hearts cleared.
 - Local verification: 66 unit tests and production build passed; three targeted browser tests passed (storefront/favourite mode and both infinite-scroll tests). Updated CI and deploy preview pending. No production data changed.
+
+## Owner push architecture documentation — 2026-12-25
+
+- [x] Add Mermaid diagrams for owner device registration and new-order Web Push delivery to README, with token versus Auth ID token versus VAPID explanation, component responsibilities, permission/device lifecycle, privacy and delivery limits. Update the related stack, API, database and file references. Documentation only; no runtime changes.
+- [x] PR #9 was merged into main after [CI run 51618872152](https://github.com/DynamicAk/SunnyStore/actions/runs/51618872152) and Netlify preview passed. Live-device push verification remains pending. No application tests rerun for this documentation-only update.
